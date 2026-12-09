@@ -56,6 +56,23 @@ tanh is transcendental at every nonzero algebraic argument, so there are no exac
 `scripts/oracle/cr_verify.py` checks it against MPFR on 1,082,051 arguments per target, the accurate path forced on
 100,045; the fast path falls back on 1.3·10^-5 of them.
 
+## Amendment, 2026-12-08 (2.0.1): the vendored set follows kimiya's tags
+
+kimiya 2.0.2 made its correctly rounded set a versioned contract (its `docs/architecture/001-vendored-mathx.md`) for
+the libraries that copy it. From ushma 2.0.1:
+- **Vendored by script, from a tag.** `scripts/vendor_mathx.py` regenerates `src/mathx.cyr`'s vendored part from
+  kimiya's tag (2.0.2): the closure of ushma's roots, each item renamed only. ushma's own tanh is kept as it is. The
+  script also holds every data item to the tag. Its `--check` is a gate, so a later kimiya release re-vendors
+  mechanically and a drift fails the gates. 2.0.0's copy was a hand extraction from kimiya commit `5b14c85`; the
+  script reproduces it byte for byte from that commit.
+- **Tables are `const` string literals.** `scripts/oracle/mathx_tables.py` still computes them from MPFR, and writes
+  them in kimiya 2.0.2's form, byte for byte apart from the name. They count as no static data, and identical literals
+  are stored once, so a program holding ushma's and kimiya's or another vendor's copy stores the bytes once. They are
+  read without `&`.
+- **A NaN argument gives a quiet NaN** (x + x, or x + y for two operands), in the vendored code and in `_us_cr_tanh`
+  alike. glibc and IEEE 754-2019 §6.2 do the same, so the oracle's results are unchanged: no golden row changes, and
+  every non-NaN result keeps its bits.
+
 ## Consequences
 
 - **Positive** — results are the best a double can hold, and identical on x86_64 ELF, PE and

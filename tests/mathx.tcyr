@@ -1,0 +1,186 @@
+# mathx tests (Cyrius-only, 2.0.1): the NaN rules of src/mathx.cyr's correctly rounded primitives.
+#
+# IEEE 754-2019 §6.2: an operation on a signaling NaN delivers a quiet NaN. From 2.0.1 every NaN branch of
+# src/mathx.cyr returns x + x, or x + y for pow and atan2: the NaN quieted, its sign and payload kept, which are glibc's
+# bits. That covers the vendored exp, expm1, ln, pow and atan2 (kimiya 2.0.2's branches) and ushma's own tanh.
+# pow(sNaN, ±0) and pow(+1, sNaN) give a quiet NaN too, since §9.2.1's 1 is for a quiet NaN. These rows compare every
+# bit, the payload and the quiet bit 2^51 included, which the parity harness's class-A rule (any NaN matches any NaN)
+# would not. Where both operands are NaN, which one x + y keeps is the target's rule (x86 the first operand, aarch64 the
+# first signaling one), so those rows (expected 0) check only that the result is a quiet NaN. The rows are kimiya
+# 2.0.2's `cyrius_202_snan` rows for the functions ushma vendors, plus tanh's.
+
+include "src/mathx_data.cyr"
+include "src/mathx.cyr"
+include "tests/ulp.cyr"
+
+# 1 if bits is a quiet NaN: exponent all ones, quiet bit 2^51 set.
+#must_use
+fn is_qnan(bits): i64 {
+    if ((bits & 0x7FF8000000000000) == 0x7FF8000000000000) { return 1; }
+    return 0;
+}
+
+# got is exactly want, or for want = 0 any quiet NaN.
+fn assert_nan_bits(got, want, name) {
+    var ok = 0;
+    if (want == 0) {
+        ok = is_qnan(got);
+    } else {
+        if (got == want) { ok = 1; }
+    }
+    if (ok != 1) { ulp_print_pair(got, want); }
+    assert(ok, name);
+}
+
+# f(x) by the function id (0 exp, 1 expm1, 2 ln, 3 tanh) and path (0 the function, 1 the accurate path alone).
+#must_use
+fn cr1(fid, acc, x: f64): f64 {
+    if (acc == 0) {
+        if (fid == 0) { var a: f64 = _us_cr_exp(x); return a; }
+        if (fid == 1) { var b: f64 = _us_cr_expm1(x); return b; }
+        if (fid == 2) { var c: f64 = _us_cr_ln(x); return c; }
+        var d: f64 = _us_cr_tanh(x);
+        return d;
+    }
+    if (fid == 0) { var e: f64 = _us_cr_exp_acc(x); return e; }
+    if (fid == 1) { var f: f64 = _us_cr_expm1_acc(x); return f; }
+    if (fid == 2) { var g: f64 = _us_cr_ln_acc(x); return g; }
+    var h: f64 = _us_cr_tanh_acc(x);
+    return h;
+}
+
+# The fast path of f by the function id: (its result, 1), or (0, 0) when it leaves x to the accurate path.
+fn cr1_fast(fid, x: f64): (f64, i64) {
+    if (fid == 0) { var a, oa = _us_cr_exp_fast(x); return (a, oa); }
+    if (fid == 1) { var b, ob = _us_cr_expm1_fast(x); return (b, ob); }
+    if (fid == 2) { var c, oc = _us_cr_ln_fast(x); return (c, oc); }
+    var d, od = _us_cr_tanh_fast(x);
+    return (d, od);
+}
+
+# (argument, expected) for the one-argument functions.
+var _T_SNAN1: i64[6] = {
+    0x7FF0000000000001, 0x7FF8000000000001,     # the smallest signaling payload, quieted
+    0xFFF4000000000ABC, 0xFFFC000000000ABC,     # negative, a high payload bit: sign and payload kept
+    0x7FF8000000000123, 0x7FF8000000000123      # a quiet NaN comes back as it is
+};
+
+# pow: (x, y, expected).
+var _T_SNAN_POW: i64[42] = {
+    0x7FF0000000000001, 0x0000000000000000, 0x7FF8000000000001,   # pow(sNaN, +0): quiet, not 1
+    0x7FF0000000000001, 0x8000000000000000, 0x7FF8000000000001,   # pow(sNaN, -0)
+    0x3FF0000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # pow(+1, sNaN): quiet, not 1
+    0xFFF4000000000ABC, 0x3FF0000000000000, 0xFFFC000000000ABC,   # pow(-sNaN, 1): sign and payload kept
+    0x4000000000000000, 0xFFF4000000000ABC, 0xFFFC000000000ABC,   # pow(2, -sNaN)
+    0xBFF0000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # pow(-1, sNaN)
+    0x7FF0000000000001, 0x7FF0000000000000, 0x7FF8000000000001,   # pow(sNaN, +inf)
+    0x0000000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # pow(+0, sNaN)
+    0x7FF8000000000123, 0x0000000000000000, 0x3FF0000000000000,   # pow(qNaN, +0) = 1, as before
+    0x3FF0000000000000, 0x7FF8000000000123, 0x3FF0000000000000,   # pow(+1, qNaN) = 1, as before
+    0x7FF8000000000123, 0x4000000000000000, 0x7FF8000000000123,   # pow(qNaN, 2): x
+    0x7FF0000000000001, 0x7FF8000000000123, 0,                     # two NaNs: a quiet NaN
+    0x7FF8000000000123, 0x7FF0000000000001, 0,
+    0x7FF0000000000001, 0xFFF4000000000ABC, 0
+};
+
+# atan2: (y, x, expected).
+var _T_SNAN_ATAN2: i64[21] = {
+    0x7FF0000000000001, 0x3FF0000000000000, 0x7FF8000000000001,   # atan2(sNaN, 1)
+    0x3FF0000000000000, 0xFFF4000000000ABC, 0xFFFC000000000ABC,   # atan2(1, -sNaN)
+    0x7FF0000000000001, 0x0000000000000000, 0x7FF8000000000001,   # atan2(sNaN, +0)
+    0x0000000000000000, 0x7FF0000000000001, 0x7FF8000000000001,   # atan2(+0, sNaN)
+    0x7FF0000000000001, 0xFFF0000000000000, 0x7FF8000000000001,   # atan2(sNaN, -inf)
+    0x7FF8000000000123, 0x3FF0000000000000, 0x7FF8000000000123,   # atan2(qNaN, 1): y
+    0x7FF0000000000001, 0x7FF0000000000002, 0                      # two NaNs: a quiet NaN
+};
+
+# Every path of exp, expm1, ln, tanh, pow and atan2 on the rows above.
+fn test_cyrius_201_snan() {
+    test_group("cyrius_201_snan (IEEE 754-2019 §6.2)");
+    var k = 0;
+    while (k < 3) {
+        var x: f64 = load64(&_T_SNAN1 + 16 * k);
+        var want = load64(&_T_SNAN1 + 16 * k + 8);
+        var fid = 0;
+        while (fid < 4) {
+            var a: f64 = cr1(fid, 0, x);
+            assert_nan_bits(a, want, "NaN in: exp, expm1, ln, tanh");
+            var b: f64 = cr1(fid, 1, x);
+            assert_nan_bits(b, want, "NaN in: their accurate paths");
+            var c, oc = cr1_fast(fid, x);
+            if (oc == 1) { assert_nan_bits(c, want, "NaN in: their fast paths"); }
+            fid = fid + 1;
+        }
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 14) {
+        var px: f64 = load64(&_T_SNAN_POW + 24 * k);
+        var py: f64 = load64(&_T_SNAN_POW + 24 * k + 8);
+        var pw = load64(&_T_SNAN_POW + 24 * k + 16);
+        var p1: f64 = _us_cr_pow(px, py);
+        assert_nan_bits(p1, pw, "NaN in: pow");
+        var p2, op2 = _us_cr_pow_fast(px, py);
+        if (op2 == 1) { assert_nan_bits(p2, pw, "NaN in: pow fast path"); }
+        var p3: f64 = _us_cr_pow_acc(px, py);
+        assert_nan_bits(p3, pw, "NaN in: pow accurate path");
+        k = k + 1;
+    }
+    k = 0;
+    while (k < 7) {
+        var ay: f64 = load64(&_T_SNAN_ATAN2 + 24 * k);
+        var ax: f64 = load64(&_T_SNAN_ATAN2 + 24 * k + 8);
+        var aw = load64(&_T_SNAN_ATAN2 + 24 * k + 16);
+        var a1: f64 = _us_cr_atan2(ay, ax);
+        assert_nan_bits(a1, aw, "NaN in: atan2");
+        var a2, oa2 = _us_cr_atan2_fast(ay, ax);
+        if (oa2 == 1) { assert_nan_bits(a2, aw, "NaN in: atan2 fast path"); }
+        var a3: f64 = _us_cr_atan2_acc(ay, ax);
+        assert_nan_bits(a3, aw, "NaN in: atan2 accurate path");
+        k = k + 1;
+    }
+}
+
+# A NaN result of an invalid operation on non-NaN arguments is the positive default NaN on every target, as before
+# (ln of a negative, pow of a negative base with a non-integer exponent); ±∞ and the exact cases keep their bits.
+fn test_cyrius_201_specials() {
+    test_group("cyrius_201_specials (unchanged by 2.0.1)");
+    var m1: f64 = -1.0;
+    var l1: f64 = _us_cr_ln(m1);
+    assert_nan_bits(l1, 0x7FF8000000000000, "ln(-1) is the default NaN");
+    var l2: f64 = _us_cr_ln_acc(m1);
+    assert_nan_bits(l2, 0x7FF8000000000000, "ln(-1), accurate path");
+    var ninf: f64 = m1 / 0.0;
+    var l3: f64 = _us_cr_ln(ninf);
+    assert_nan_bits(l3, 0x7FF8000000000000, "ln(-inf) is the default NaN");
+    var z: f64 = 0.0;
+    var l4: f64 = _us_cr_ln(z);
+    assert_bits_eq(l4, 0xFFF0000000000000, "ln(+0) = -inf");
+    var b: f64 = -2.0;
+    var e: f64 = 0.5;
+    var p1: f64 = _us_cr_pow(b, e);
+    assert_nan_bits(p1, 0x7FF8000000000000, "pow(-2, 0.5) is the default NaN");
+    var p2: f64 = _us_cr_pow_acc(b, e);
+    assert_nan_bits(p2, 0x7FF8000000000000, "pow(-2, 0.5), accurate path");
+    var t1: f64 = _us_cr_tanh(ninf);
+    assert_bits_eq(t1, 0xBFF0000000000000, "tanh(-inf) = -1");
+    var pinf: f64 = 1.0 / 0.0;
+    var x1: f64 = _us_cr_exp(pinf);
+    assert_bits_eq(x1, 0x7FF0000000000000, "exp(+inf) = +inf");
+    var x2: f64 = _us_cr_exp(ninf);
+    assert_bits_eq(x2, 0x0000000000000000, "exp(-inf) = +0");
+    var x3: f64 = _us_cr_expm1(ninf);
+    assert_bits_eq(x3, 0xBFF0000000000000, "expm1(-inf) = -1");
+}
+
+# Runs every group and returns the failure count.
+fn main() {
+    alloc_init();
+    test_cyrius_201_snan();
+    test_cyrius_201_specials();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

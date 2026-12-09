@@ -50,6 +50,7 @@ cargo run --release --locked --manifest-path scripts/oracle/Cargo.toml -- --chec
 python3 -I -B scripts/oracle/validate.py .                                         # independent check of the corpus
 python3 -I -B scripts/oracle/mathx_tables.py --check                               # src/mathx_data.cyr current
 python3 -I -B scripts/vendor_fmtf.py --check                                      # src/fmtf.cyr is impetus's, renamed
+python3 -I -B scripts/vendor_mathx.py --check                                     # src/mathx.cyr is kimiya's tag, renamed
 OUT=/tmp/ushma-gates bash scripts/gates.sh                                         # every gate, every target
 ```
 

@@ -154,6 +154,14 @@ pow and atan2. It is vendored from kimiya's generator with the same algorithms (
 closure reads. `--check` verifies the file is current. `--check-kimiya` also confirms every value is bit-identical
 to kimiya's `src/mathx_data.cyr` (the gates run it when kimiya's checkout is beside this one).
 
+From 2.0.1 the six tables are written in kimiya 2.0.2's form, a `const` string literal per table, on one line
+(`const _US_CR_EXP_T = "\x00…";   #skip-lint`): the 64-bit words little-endian, read with `load64(NAME + 8·i)`,
+never `&NAME` (cyrius 6.7.18 refuses the address of a const). The compiler counts no string literal as static data
+and stores identical literals once. So ushma's tables and the copies kimiya and its other vendors hold share one
+stored copy of the bytes in a program that links several of them. The scalars stay `var`s.
+`scripts/vendor_mathx.py --check` (beside this directory, not in it: it reads kimiya's git tag, not MPFR) holds
+each item to kimiya's tag byte for byte but the name, and regenerates `src/mathx.cyr`'s vendored part from that tag.
+
 ## cr_verify.py
 
 Checks `src/mathx.cyr`'s correctly rounded exp, expm1, ln, pow, atan2 and tanh against MPFR, bit for bit, on

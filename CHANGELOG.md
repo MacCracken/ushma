@@ -7,7 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-08
+
+A patch to the correctly rounded primitives, for the libraries that copy them. `src/mathx.cyr` is re-vendored from
+kimiya 2.0.2. Its tables are `const` string literals, and a signaling NaN argument now gives a quiet NaN. bodh 2.0.2
+copies ushma's correctly rounded tanh from this tag, and bhava's psychology bridge gets it through bodh. No public
+function and no golden row changes: the parity summary is still 154,256 ok, 0 failed and 192 accepted, on x86_64 ELF,
+`--bounds`, PE and aarch64. Every non-NaN result is bit-identical to 2.0.0's. Copiers: read **Notes for the
+copiers** at the end of this entry.
+
 ### Changed
+- **mathx is re-vendored from kimiya 2.0.2 by a script** (`scripts/vendor_mathx.py`). 2.0.0's copy was extracted by
+  hand from kimiya commit `5b14c85`. The new script reads kimiya's tag (`2.0.2`, commit `a4e70e2`), never a working
+  tree. It copies the call closure of ushma's 11 roots, the `_fast` / `_acc` entry points `cr_verify.py` forces, and
+  what ushma's own tanh calls. Each item comes in kimiya's order with its own comments, and only its identifiers are
+  renamed (`_km_` → `_us_`, `_KM_` → `_US_`). ushma's own tanh section, from `# ══ ushma's own` to the end of the file,
+  is kept as it is.
+  - Checks. The script asserts that every data item the code reads is in `src/mathx_data.cyr` and is kimiya's at the
+    tag, byte for byte apart from its name. It also asserts that nothing else is there and that no `&` reads a table.
+    With `--check` it fails when `src/mathx.cyr` differs from what the tag gives. The gates and CLAUDE.md's quick
+    start run `--check`.
+  - Checked against 2.0.0. Pointed at `5b14c85`, the script reproduces 2.0.0's hand extraction byte for byte.
+  - What changed: 56 functions and `_US_INF` (was 55). The new one is `_us_ln_special`, kimiya 2.0.1's special-value
+    ladder shared by ln's paths. 19 functions changed text:
+    - the table reads and NaN branches below;
+    - kimiya 2.0.1's inlining of the exp and ln fast cores into `_us_cr_expm1` and `_us_pow_pos_fast`;
+    - kimiya 2.0.1's latent guards in `_us_cr_finish` and `_us_exp_fin`. They gave −0 for an exponent above 1024
+      (2^(e − 1) wrapped) and +0 for a normal result at e = −1023. They now give +∞, the two-step exact scale, and +0
+      below e = −2044. No ushma caller reaches either.
+  - The decision is recorded as [ADR 0004](docs/adr/0004-correct-rounding-is-the-accuracy-target.md)'s 2026-12-08
+    amendment.
+- **The six correctly rounded tables are `const` string literals** (mathx_data). `scripts/oracle/mathx_tables.py`
+  writes `_US_CR_EXP_T`, `_EXP_ACC`, `_LN_T`, `_LN_ACC`, `_ATAN_T` and `_ATAN_ACC` (39,872 B) in kimiya 2.0.2's form:
+  `const NAME = "\xHH…";   #skip-lint`, one line each, the same little-endian 64-bit words, read with
+  `load64(NAME + 8·i)`. Each line is kimiya 2.0.2's byte for byte apart from the name. The 41 scalars stay `var`s.
+  `src/mathx_data.cyr` is 110 lines (was 1,423). All 53 `&_US_CR_*` reads are dropped, because cyrius 6.7.18 refuses
+  `&` on a const: 47 come back from kimiya's tag without it, and 6 were in ushma's own `_us_expm1_td`.
+  - Why: each table was a writable global array, counted as static data. A const has no storage, the compiler counts
+    no string literal as static data, and it stores identical literals once. So ushma's tables, kimiya's and every
+    other vendor's copy in one program are stored once. Measured: a program holding ushma's six literals and kimiya
+    2.0.2's ten tables stores 13,476 B more than one holding ushma's alone (kimiya's other four tables).
+  - Static data on x86_64 ELF (`.bss`, which the `large static data` advisory counts):
+
+    | Build | 2.0.0 | 2.0.1 |
+    |---|---|---|
+    | `build/ushma` (`src/main.cyr`) | 186,400 B | 146,496 B |
+    | `docs/examples/basic_thermo` (on `dist/ushma.cyr`) | 186,400 B | 146,496 B |
+    | ushma's own share (less an empty program on the same stdlib, 137,872 B) | 48,528 B | 8,624 B |
+
+    The string pool grows by the same bytes: `build/ushma`'s `.rodata` goes from 393,196 to 433,074 B. The advisory
+    still prints, because an empty program on ushma's stdlib list is past its 131,072 B line on its own (sigil's
+    buffers, through sandhi → tls).
+- `dist/ushma.cyr` and `dist/ushma-ai.cyr` are regenerated (v2.0.1).
+- Docs: `state.md` (version, sizes, static data, tests, the vendors that copy ushma's source),
+  `scripts/oracle/README.md` (the table form), CLAUDE.md's quick start (`vendor_mathx.py --check`),
+  `docs/benchmarks-rust-v-cyrius.md` (a 2.0.1 section), and the roadmap's ganita catch-up row (it now deletes
+  `vendor_mathx.py` too).
 - **docs/development/roadmap.md** — reorganized for 2.x. The completed version lists (V0.1–V2.0, the bridges, the
   soorat data) are removed; that history is in this file and the port plan. What is left:
   - the 2.x.x work, demand-gated and grouped by module, with the rules it lands under (Rust 1.4.0 stays the oracle;
@@ -19,6 +74,99 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   The plan's §9, `state.md` and CLAUDE.md's documentation map point to it. The plan's §9 and the migration guide no
   longer say the Rust code stays in `rust-old/`: the reference is the tag and the committed corpus.
+
+### Fixed
+- **A signaling NaN argument gives a quiet NaN** (mathx). Each NaN branch returned its argument, so a signaling NaN came
+  back signaling. IEEE 754-2019 §6.2 and glibc 2.44, the oracle's libm, quiet it. Each branch now returns `x + x`, or
+  `x + y` for pow and atan2: the NaN quieted, with its sign and payload kept, which are glibc's bits.
+  - Covered: the vendored exp, expm1, ln, pow and atan2, each with its `_fast` and `_acc` entries (kimiya 2.0.2's
+    branches), and ushma's own `_us_cr_tanh_fast` and `_us_cr_tanh_acc`, which returned `(x, 1)` and `x`.
+  - pow checks for a signaling operand before its `pow(x, ±0) = 1` and `pow(+1, y) = 1` rules, so `pow(sNaN, ±0)` and
+    `pow(+1, sNaN)` give a quiet NaN, not 1 (§9.2.1 gives 1 for a quiet NaN only).
+  - A quiet NaN argument gives the bits it gave before. When both operands are NaN, the target's rule picks the one
+    `x + y` keeps (x86 the first operand, aarch64 the first signaling one).
+  - Unchanged, because they keep Rust's semantics:
+    - `_us_max` and `_us_min`, which ignore a NaN operand;
+    - numerical's `_us_nanmax` (Rust's `if d > m || d.is_nan() { d }`, a selection that keeps d's bits);
+    - fmtf's `NaN` text.
+  - Proof:
+    - The new `tests/mathx.tcyr` group `cyrius_201_snan` compares every bit (payload, sign and the quiet bit), where
+      the parity harness's class-A rule matches any NaN to any NaN. It has 106 assertions; 70 fail on 2.0.0's code.
+    - A probe links 2.0.0's mathx (renamed) beside 2.0.1's. It ran 35,898,132 results of every entry point and
+      path, including min, max and powi: raw bit patterns, the exp range [−760, 720], pow near the overflow and
+      subnormal edges, integer and half-integer exponents, and atan2's extreme ratios. Every result had 2.0.0's
+      bits, with two exceptions on x86_64 ELF and PE:
+      - 2,468 signaling NaNs, now quieted;
+      - 18 pow(sNaN, ±0) or pow(+1, sNaN) cases, now a quiet NaN instead of 1.
+
+      aarch64 has 2,480 quieted: 12 more two-NaN results, where its `x + y` keeps the signaling operand. The
+      NaN-blind hash of the results, `8f2efc4aaf94b6fb`, is the same on all three targets, and none had any other
+      difference.
+    - `scripts/oracle/cr_verify.py`: 6,599,274 arguments per target against MPFR (exp, expm1, ln, pow, atan2 and
+      tanh, each with its accurate path forced on about 100,000). There are 0 mismatches, and the bits are identical
+      on x86_64 ELF, PE and aarch64.
+
+### Performance
+- **expm1 −15 % and pow −5 %**, from kimiya 2.0.1's inlining. exp, ln, atan2 and tanh are unchanged. The numbers come
+  from an in-process A/B on x86_64 ELF: 2.0.0's and 2.0.1's primitives are linked side by side and alternated in
+  blocks of 10⁶ calls, 14 blocks each, on 1,024 arguments in the library's ranges. Medians in ns per call:
+
+  | Primitive | 2.0.0 | 2.0.1 | Change |
+  |---|---|---|---|
+  | exp | 51.3 | 50.8 | −1.0 % |
+  | expm1 | 64.3 | 54.5 | −15.3 % |
+  | ln | 60.7 | 60.4 | −0.4 % |
+  | pow | 152.9 | 145.1 | −5.1 % |
+  | atan2 | 127.0 | 128.0 | +0.8 % |
+  | tanh | 126.1 | 127.7 | +1.3 % |
+
+  The changes under 2 % are noise: the per-block minimums move by +1.2 % at most.
+- The public benchmarks show no change beyond the host's noise. `cyrius bench` was run on a 2.0.0 copy and on this
+  tree, interleaved three times, on a shared host (load 6–7). Every row moved within ±6 %, and so did rows that call
+  no changed code (`material/from_json` +3 %). The pow-heavy rows lean faster: `cycle/otto` 541 → 522 ns, `diesel`
+  549 → 524, `refrigeration` 2,816 → 2,729, `state/adiabatic_temperature` 170 → 160.
+
+### Added
+- `scripts/vendor_mathx.py`, above; the gates run its `--check`.
+- `tests/mathx.tcyr` (Cyrius-only): `cyrius_201_snan`, and `cyrius_201_specials`, which pins the invalid-operation
+  NaN (`0x7FF8000000000000`, as before) and the ±∞ rows that 2.0.1 keeps.
+
+### Notes for the copiers
+- **bodh** (`scripts/vendor_crmath.py`, `USHMA = ("ushma", "2.0.1")`). From this tag it gets the tanh closure
+  (`_us_expm1_dd`, `_us_expm1_td`, `_us_cr_tanh`, `_us_cr_tanh_fast`, `_us_cr_tanh_acc`):
+  - quiet NaN branches;
+  - no `&` reads, because `_us_expm1_td`'s six `&_US_CR_EXP_ACC` reads are gone;
+  - every kimiya helper it calls is kimiya 2.0.2's text exactly, after renaming;
+  - `_US_CR_TANH_ONE` is unchanged.
+
+  The script needs two changes. Run against this tree as it stands, it stops:
+  1. Gather ushma's `const` items as well as its `var`s:
+     `u_vars = {**items(u_data, "var"), **items(u_data, "const")}`. Without it: "ushma's _US_CR_EXP_ACC: not found".
+  2. Compare ushma's helpers with kimiya's text as it is: drop `unquiet(...)` around kimiya's side. ushma's copies are
+     kimiya 2.0.2's now. Unquieting kimiya's side makes `_us_cr_expm1_acc` differ, and the script checks that
+     function because `_us_expm1_td`'s comment names it. The `deref` on ushma's side is then a no-op.
+
+  With both changes, the script run against this tree writes the same `src/crmath_data.cyr`: the 47 items are
+  unchanged. Its `src/crmath.cyr` differs from the 2.0.0 run only in:
+  - the provenance lines;
+  - the header's count of `&` reads dropped, 12 → 6 (pramana's);
+  - the two tanh NaN lines.
+
+  The script's docstring and header text, which say ushma's copies are arrays that predate kimiya 2.0.2, go stale.
+- **ganita** (`scripts/vendor_crmath.py`, which copies ushma 2.0.0's tanh into its correctly rounded tier). Re-pin
+  ushma 2.0.1 together with kimiya 2.0.2:
+  - Against kimiya 2.0.1, ushma 2.0.1's helper copies differ from kimiya's (`_us_exp_acc_core` first: no `&`).
+  - Against kimiya 2.0.2, none differs. Simulated against this tree, only pramana's, sharira's and jantu's
+    pre-2.0.2 copies did.
+
+  Its parser takes `const` items already.
+- **src/fmtf.cyr is unchanged**, byte-identical to 2.0.0's. The copies that `--check-ushma` against it (mastishk's,
+  rasayan's and sangha's `vendor_fmtf.py`) need nothing, and neither do bodh's or any other.
+- **rasayan** copies ushma's mathx closure for exp, expm1, ln and pow by hand, from commit `24893c9` (2.0.0's
+  text). When it next re-vendors it gets:
+  - kimiya 2.0.2's text, `_us_ln_special` included;
+  - the quiet NaN branches;
+  - `const` tables, so its own reads of a table drop their `&`.
 
 ## [2.0.0] - 2026-11-12
 

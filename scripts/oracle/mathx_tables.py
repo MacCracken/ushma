@@ -1,10 +1,16 @@
 """Generate src/mathx_data.cyr: the tables and constants of src/mathx.cyr's correctly rounded exp, expm1,
 ln, pow, atan2 and tanh (ADR 0004).
 
-Vendored from kimiya's scripts/oracle/mathx_tables.py (kimiya commit 5b14c85): the same algorithms and the
-same assertions, for the subset of kimiya's tables that ushma's primitives read (port plan P3; the closure is
-listed in src/mathx.cyr's header). Names are ushma's (`_US_CR_*`). The values are bit-identical to kimiya's,
-which `--check-kimiya` verifies when kimiya's checkout is beside this one.
+Vendored from kimiya's scripts/oracle/mathx_tables.py (kimiya commit 5b14c85; the table form of kimiya 2.0.2): the
+same algorithms and the same assertions, for the subset of kimiya's tables that ushma's primitives read (port plan
+P3; scripts/vendor_mathx.py computes the closure). Names are ushma's (`_US_CR_*`). The values are bit-identical to
+kimiya's, which `--check-kimiya` verifies when kimiya's checkout is beside this one; scripts/vendor_mathx.py --check
+also holds every item to kimiya's tag, byte for byte but the name.
+
+Each table is a `const` string literal on one line (`const NAME = "\\xHH…";   #skip-lint`), as kimiya 2.0.2 writes
+them: the 64-bit words little-endian, read with load64(NAME + 8·i) and never `&NAME`. A const has no storage, the
+compiler counts no string literal as static data, and it stores identical literals once, so ushma's tables and the
+copies kimiya and its other vendors hold share one stored copy of the bytes. The scalars stay i64 `var`s.
 
 Every value is computed from MPFR (through scripts/oracle/mpfr_ref.py's ctypes binding, at 400 bits)
 or from exact rational arithmetic (Python's Fraction), then split into doubles, each the round-to-
@@ -452,14 +458,17 @@ def _hex(x):
     return f"0x{bits(x):016X}"
 
 
-def _table(name, words, comment, per_line=4):
+def _table(name, words, comment):
+    """One table as a `const` string literal (kimiya 2.0.2's form, ushma 2.0.1): the 64-bit words little-endian, every
+    byte a `\\xHH` escape, on one line. The name is the literal's address: a const has no storage, so the compiler
+    stores the bytes once however many identical copies a program holds (kimiya's and each vendor's renamed one
+    included), counts none of them as static data, and refuses `&NAME`. Lint's `#skip-lint` exempts the line from the
+    120-column limit; Cyrius has no string continuation, and a literal split over lines would hold the newlines."""
+    assert all(0 <= w < 1 << 64 for w in words)
+    data = b"".join(struct.pack("<Q", w) for w in words)
     out = [f"# {line}" if line else "#" for line in comment]
-    out.append(f"var {name}: i64[{len(words)}] = {{")
-    for i in range(0, len(words), per_line):
-        chunk = words[i:i + per_line]
-        sep = "," if i + per_line < len(words) else ""
-        out.append("    " + ", ".join(chunk) + sep)
-    out.append("};")
+    out.append(f"# {len(data):,} bytes: {len(words):,} little-endian 64-bit words, word i = load64({name} + 8·i).")
+    out.append(f"const {name} = \"" + "".join(f"\\x{b:02X}" for b in data) + "\";   #skip-lint")
     out.append("")
     return out
 
@@ -495,18 +504,25 @@ def render():
         "# rationals; vendored from kimiya's generator, values bit-identical to kimiya's. Do not edit.",
         "# Regenerate: python3 -I -B scripts/oracle/mathx_tables.py   (--check verifies this file is current)",
         "#",
-        "# Every value is an IEEE-754 binary64 bit pattern, in an i64 table (read with load64) or an i64 global,",
-        "# assigned to an f64 local (a hex literal in an f64 initialiser would be an integer). A multi-word entry",
-        "# is a value split into doubles, each the nearest double to what the previous ones leave: a + b + c is",
-        "# the value to about 2^(-53·k) relative. ADR 0004; the error analysis is in src/mathx.cyr.",
+        "# Every value is an IEEE-754 binary64 bit pattern, in a table or an i64 global, assigned to an f64 local",
+        "# (a hex literal in an f64 initialiser would be an integer). A multi-word entry is a value split into",
+        "# doubles, each the nearest double to what the previous ones leave: a + b + c is the value to about",
+        "# 2^(-53·k) relative. ADR 0004; the error analysis is in src/mathx.cyr.",
+        "#",
+        "# A table is a `const` string literal (ushma 2.0.1, kimiya 2.0.2's form): its 64-bit words little-endian,",
+        "# read with load64(NAME + 8·i). The name is the literal's address and has no storage: no `&` (the compiler",
+        "# refuses it), nothing writes it, and it is valid before any top-level code runs. The compiler stores",
+        "# identical literals once and counts none as static data. Each literal is kimiya's byte for byte but its",
+        "# name (scripts/vendor_mathx.py --check holds it to kimiya's tag), so a program that also holds kimiya's or",
+        "# another vendor's copy stores the bytes once. Each is one line, `#skip-lint` for lint's column limit.",
         "",
     ]
-    L += _table("_US_CR_EXP_T", [_hex(v) for row in et for v in row], [
+    L += _table("_US_CR_EXP_T", [bits(v) for row in et for v in row], [
         "2^(j/512) for j = 0 … 511, four words per j at index 4j: A_j (rounded to 26 significant bits,",
         "so A_j·r1 is exact for a 27-bit r1), then B_j, C_j and D_j (each the nearest double to the rest).",
         "The fast path reads A_j + B_j (2^(j/512) to 2^-79), the accurate path all four (to 2^-180).",
         "Row 0 is (1, 0, 0, 0).",
-    ], per_line=4)
+    ])
     L += _scalars("EXP_", ek, EXP_K_ORDER, [
         "exp reduction: x = (512·E + j)·ln2/512 + r. INVLN2N = 512/ln 2 rounded; ln2/512 = L1 + L2 + L3 + L4",
         "(L1 at 33 bits, so K·L1 is exact for |K| < 2^20). P3 … P5: 1/6, 1/24, 1/120, the fast path's",
@@ -515,23 +531,23 @@ def render():
     L += _scalars("EXPM1_", dict(zip(EXPM1_ORDER, expm1_poly())), EXPM1_ORDER, [
         "Q3 … Q9 = 1/3!, …, 1/9!: expm1's small-|x| fast path, x + x²/2 + x³·(Q3 + x·Q4 + … + x⁶·Q9).",
     ])
-    L += _table("_US_CR_EXP_ACC", [_hex(v) for row in exp_acc() for v in row], [
+    L += _table("_US_CR_EXP_ACC", [bits(v) for row in exp_acc() for v in row], [
         "1/k! for k = 2 … 17 as triple-doubles (index 3·(k − 2)): the accurate paths' Taylor series of",
         "exp(r) − 1 and expm1(x).",
-    ], per_line=3)
-    L += _table("_US_CR_LN_T", [_hex(v) for row in lt for v in row], [
+    ])
+    L += _table("_US_CR_LN_T", [bits(v) for row in lt for v in row], [
         "ln: x = 2^E·m, m in [0.74951171875, 1.4990234375), j = the 9 bits of bits(x) − 0x3FE7FC0000000000",
         "below the exponent field. Four words per j at index 4j: c_j ≈ 1/m on interval j (a multiple of",
         "2^-9 if c_j > 1, of 2^-10 if c_j < 1, so r = m·c_j − 1 is exact and |r| < 2^-9), then",
         "−ln(c_j) as a triple-double. Interval 256 holds m = 1: c = 1, −ln c = 0.",
-    ], per_line=4)
+    ])
     L += _scalars("LN_", lk, LN_K_ORDER, [
         "ln 2 = LN2H + LN2M + LN2L (LN2H at 42 bits, so E·LN2H is exact for |E| < 2^11). C3 … C8: the",
         "Taylor coefficients 1/3, −1/4, 1/5, −1/6, 1/7, −1/8 of log1p(r) − r + r²/2.",
     ])
-    L += _table("_US_CR_LN_ACC", [_hex(v) for row in ln_acc() for v in row], [
+    L += _table("_US_CR_LN_ACC", [bits(v) for row in ln_acc() for v in row], [
         "(−1)^(k+1)/k for k = 2 … 16 as triple-doubles (index 3·(k − 2)): the accurate log1p series.",
-    ], per_line=3)
+    ])
     lim_d = {k: _m_of_bits(v) for k, v in lim.items()}
     L += _scalars("", lim_d, LIM_ORDER, [
         "Thresholds, each the last double before the result changes (bisection over bit patterns with",
@@ -544,12 +560,12 @@ def render():
         "3π/4 rounded; A3 … A9 (−1/3, 1/5, −1/7, 1/9): the fast atan polynomial. (kimiya's sin/cos",
         "constants, whose names these keep.)",
     ])
-    L += _table("_US_CR_ATAN_T", [_hex(v) for row in atan_table() for v in row], [
+    L += _table("_US_CR_ATAN_T", [bits(v) for row in atan_table() for v in row], [
         "atan(j/256) for j = 0 … 256 as triple-doubles (index 3j): the atan2 table.",
-    ], per_line=3)
-    L += _table("_US_CR_ATAN_ACC", [_hex(v) for row in atan_acc() for v in row], [
+    ])
+    L += _table("_US_CR_ATAN_ACC", [bits(v) for row in atan_acc() for v in row], [
         "(−1)^k/(2k + 1) for k = 1 … 8 as triple-doubles (index 3·(k − 1)): the accurate atan series.",
-    ], per_line=3)
+    ])
     tl = {k: _m_of_bits(v) for k, v in tanh_limits().items()}
     L += _scalars("", tl, ["TANH_ONE"], [
         "ushma's own (not in kimiya): TANH_ONE, the largest double a with tanh(a) rounding below 1 (MPFR's",
@@ -562,11 +578,15 @@ USHMA_OWN = {"TANH_ONE"}   # the items this generator adds to kimiya's (tanh, M0
 
 
 def _items(text, prefix):
-    """{name without prefix: [hex words]} for every `var` of a generated data file."""
-    out = {}
+    """{name without prefix: [64-bit words]} for every `var` scalar and `const` table literal of a generated data
+    file (a table: its little-endian bytes as words)."""
     import re
-    for m in re.finditer(r"^var " + prefix + r"(\w+)(?:: i64\[\d+\])? = (\{.*?\};|0x[0-9A-F]+;)", text, re.M | re.S):
-        out[m.group(1)] = re.findall(r"0x[0-9A-F]+", m.group(2))
+    out = {}
+    for m in re.finditer(r"^var " + prefix + r"(\w+) = (0x[0-9A-F]+);", text, re.M):
+        out[m.group(1)] = [int(m.group(2), 16)]
+    for m in re.finditer(r'^const ' + prefix + r'(\w+) = "((?:\\x[0-9A-F]{2})*)";', text, re.M):
+        b = bytes(int(h, 16) for h in re.findall(r"\\x([0-9A-F]{2})", m.group(2)))
+        out[m.group(1)] = [int.from_bytes(b[i:i + 8], "little") for i in range(0, len(b), 8)]
     return out
 
 

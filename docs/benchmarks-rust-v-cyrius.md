@@ -249,3 +249,24 @@ fmtf's: its exact bignum printer takes about 3 µs for a full 17-digit double (9
 **M7c.** Rust benches no ai path. The registration itself is a network round trip, so it has no row: its cost is the
 server's and the loopback's, not the client's. The configs' JSON is the client's only repeatable work, and is
 recorded.
+
+## 2.0.1
+
+`src/mathx.cyr` re-vendored from kimiya 2.0.2 (CHANGELOG `[2.0.1]`). The correctly rounded primitives have no row of
+their own in `tests/ushma.bcyr`, so they were timed in one process, 2.0.0's (renamed) and 2.0.1's linked side by side
+and alternated in blocks of 10⁶ calls, 14 blocks each, on 1,024 arguments in the library's ranges. Medians, ns per
+call (x86_64 ELF, a shared host):
+
+| Primitive | 2.0.0 | 2.0.1 | Notes |
+|---|---|---|---|
+| exp | 51.3 | 50.8 | unchanged |
+| expm1 | 64.3 | 54.5 | −15 %: kimiya 2.0.1 inlines its fast path and exp's core into `_us_cr_expm1` |
+| ln | 60.7 | 60.4 | unchanged |
+| pow | 152.9 | 145.1 | −5 %: `_us_pow_pos_fast` inlines the ln and exp cores |
+| atan2 | 127.0 | 128.0 | unchanged |
+| tanh | 126.1 | 127.7 | unchanged (ushma's own; its expm1 double-double is not the inlined path) |
+
+`cyrius bench` on a 2.0.0 copy and on 2.0.1, interleaved three times on the same loaded host, moved every public row
+within ±6 %, rows that call no changed code included, so the module tables above are not re-recorded. The pow-heavy
+rows lean faster (`cycle/otto` 541 → 522 ns, `cycle/refrigeration` 2,816 → 2,729, `state/adiabatic_temperature`
+170 → 160).

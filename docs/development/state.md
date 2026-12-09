@@ -5,9 +5,11 @@
 
 ## Version
 
-**2.0.0** (`VERSION`), the Cyrius port, released 2026-11-12 (the maintainer tags it). The Rust crate's final release,
-**1.4.0** (tag `1.4.0`, commit `2688099`), is frozen at `rust-old/` as the parity oracle. It is never edited and never
-re-released.
+**2.0.1** (`VERSION`), a patch release prepared 2026-12-08 (the maintainer tags it): `src/mathx.cyr` re-vendored from
+kimiya 2.0.2 by `scripts/vendor_mathx.py`, its six tables `const` string literals, and every NaN branch quieting a
+signaling NaN (CHANGELOG `[2.0.1]`). **2.0.0**, the Cyrius port, was released 2026-11-12. The Rust crate's final
+release, **1.4.0** (tag `1.4.0`, commit `2688099`), is frozen at `rust-old/` as the parity oracle. It is never edited
+and never re-released.
 
 ## Port progress
 
@@ -94,6 +96,7 @@ re-derived independently) and `probe_tables.py --all-targets` (1,052 compiled va
 | `tests/soorat.tcyr` | 154 | integration/soorat.rs 13 |
 | `tests/ai.tcyr` | 59 | ai.rs 7 |
 | `tests/integration.tcyr` | 100 | integration.rs 30 (all) |
+| `tests/mathx.tcyr` | 106 | — (Cyrius-only, 2.0.1: the NaN rules, every bit of a quieted signaling NaN) |
 | `tests/parity.tcyr` | the corpus | — |
 
 `docs/development/rust-test-ledger.md`: 479 Rust tests, 479 ported.
@@ -111,7 +114,7 @@ the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, 
   lines in `src/`, 155 public functions, 449 unit + 30 integration tests, 63 benchmarks,
   5 examples. Frozen.
 - **Cyrius port** (`src/`, at M7c): error 97 lines, validate 171, logging 100, json 247, material 149, transfer 606,
-  state 553, entropy 179, phase 523, steam 741, cycle 1,339, chem 271, stat 277, numerical 1,849, bridge 246, soorat 957, ai 305 (`[lib.ai]` only); vendored mathx 1,842 and fmtf 408; generated mathx_data 1,423, constants
+  state 553, entropy 179, phase 523, steam 741, cycle 1,339, chem 271, stat 277, numerical 1,849, bridge 246, soorat 957, ai 305 (`[lib.ai]` only); vendored mathx 2,041 (2.0.1; 1,842 at 2.0.0) and fmtf 408; generated mathx_data 110 (2.0.1; 1,423 at 2.0.0), constants
   47, constants_private 41, and the table data (material 148, state 101, phase 202, chem 145, steam 876). Public: 304
   functions (`us_*`), the `US_*` constants, codes and enum members. Surface parity: error 19/19, logging 2/2, material
   16/16, transfer 34/34, state 36/36, entropy 9/9, phase 29/29, steam 19/19, cycle 44/44, chem 24/24, stat 16/16,
@@ -128,13 +131,16 @@ the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, 
 ## Gates (M1, `scripts/gates.sh`)
 
 The oracle (`cargo test`, `--check`, clippy, `mpfr_ref.py`, `validate.py`, `probe_tables.py`, `cr_verify.py`,
-`mathx_tables.py`, `vendor_fmtf.py`), `cyrius build`, `distlib --all` and `--check`, `cyrius test` on ELF,
-`--bounds`, PE and aarch64, `bench`, `fuzz --poison --bounds`, `coverage --exec --min 80`, `fmt --check`, `lint`,
-`doc --check`, `vet`, `deps --locked`, `audit`, `surface_parity.py` and `rust_test_ledger.py --check` all pass.
+`mathx_tables.py`, `vendor_fmtf.py`, `vendor_mathx.py`), `cyrius build`, `distlib --all` and `--check`, `cyrius test`
+on ELF, `--bounds`, PE and aarch64, `bench`, `fuzz --poison --bounds`, `coverage --exec --min 80`, `fmt --check`,
+`lint`, `doc --check`, `vet`, `deps --locked`, `audit`, `surface_parity.py` and `rust_test_ledger.py --check` all pass
+(2.0.1: 2,304 assertions on each target).
 
 **Known upstream diagnostics** (from vendored `lib/`, never edited):
-- `warning: large static data (137,984 bytes)` on every compile. This is sigil's crypto buffers,
-  pulled in by sandhi → tls (`[lib.ai]`'s stack). prakash records the same diagnostic.
+- `warning: large static data (<N> bytes)` on every compile. An empty program on ushma's stdlib list already holds
+  137,872 B (x86_64 ELF), mostly sigil's crypto buffers, pulled in by sandhi → tls (`[lib.ai]`'s stack); prakash
+  records the same diagnostic. `build/ushma` holds 146,496 B (2.0.0: 186,400 B, before the mathx tables became
+  `const` literals, which count as no static data), so ushma's own share is 8,624 B.
 - `cyrius deps`: `refusing to overwrite stdlib leaf 'sakshi'`. hisab 3.4.1 declares an unused
   `[deps.sakshi]`; the stdlib copy wins, and the two are byte-identical (port plan §2.7, §8).
   Probe 10: every consumer's resolve warns too, until hisab drops it.
@@ -159,7 +165,10 @@ Direct (declared in `cyrius.cyml`):
 ## Consumers
 
 Rust 1.x: kiran, joshua and soorat (its `thermo` feature, `ushma = "1"` with `soorat-compat`).
-No Cyrius consumer yet. crates.io reverse dependencies are not yet checked; the check queries
+No Cyrius consumer of the bundle yet. Vendors, which copy source by name from ushma's tags: bodh (the tanh closure of
+`src/mathx.cyr` and `TANH_ONE`; 2.0.0, re-pinning to 2.0.1 for 2.0.2), ganita's correctly rounded tier (the same, from
+2.0.0), rasayan (`src/mathx.cyr`'s exp, expm1, ln and pow closure, by hand from 2.0.0's text) and mastishk, rasayan
+and sangha's `vendor_fmtf.py --check-ushma` (`src/fmtf.cyr`). crates.io reverse dependencies are not yet checked; the check queries
 crates.io for "ushma" and waits on the maintainer.
 
 ## Next

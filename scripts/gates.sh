@@ -48,6 +48,7 @@ if [ -f scripts/oracle/Cargo.toml ]; then
         fi
     done
     PAT='vendor_fmtf' run python3 -I -B scripts/vendor_fmtf.py --check
+    PAT='vendor_mathx' run python3 -I -B scripts/vendor_mathx.py --check
 else
     skip "scripts/oracle/ (M0 part 2)"
 fi
