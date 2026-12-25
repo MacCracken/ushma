@@ -8,9 +8,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -236,7 +233,7 @@ fn test_flux_and_network() {
     okc(us_network_visualization_from_network(&nv, &nm, &temps, 1), "one temperature for three nodes");
     assert_eq(vec_len(nv.node_temperatures), 3, "still one per node");
     var t1: f64 = fat(nv.node_temperatures, 1);
-    assert_eq(_us_is_nan(t1), 1, "a node without a temperature is NaN");
+    assert_eq(f64_is_nan(t1), 1, "a node without a temperature is NaN");
 }
 
 # The diagram data of an Otto cycle.
@@ -273,7 +270,7 @@ fn test_malformed() {
     okc(us_grid_visualization_from_grid_2d(&gv, &g), "the heatmap of the short grid");
     assert_eq(vec_len(gv.values), gv.nx * gv.ny, "nx·ny values");
     var v8: f64 = fat(gv.values, 8);
-    assert_eq(_us_is_nan(v8), 1, "a missing cell is NaN");
+    assert_eq(f64_is_nan(v8), 1, "a missing cell is NaN");
     var lo: f64 = gv.min_temp;
     assert(lo == 300.0, "the bounds cover the cells there");
     var bc: UsBoundaryCondition;
@@ -298,12 +295,12 @@ fn test_malformed() {
     okc(us_temperature_profile_from_grid_1d(&tp, &g1, &o, &d), "an all-NaN profile");
     var a: f64 = tp.min_temp;
     var b: f64 = tp.max_temp;
-    assert(_us_is_nan(a) == 1 && _us_is_nan(b) == 1, "all NaN: NaN bounds");
+    assert(f64_is_nan(a) == 1 && f64_is_nan(b) == 1, "all NaN: NaN bounds");
     vec_truncate(g1.nodes, 0);
     okc(us_temperature_profile_from_grid_1d(&tp, &g1, &o, &d), "an empty profile");
     var a2: f64 = tp.min_temp;
     var b2: f64 = tp.max_temp;
-    assert(_us_is_nan(a2) == 1 && _us_is_nan(b2) == 1, "empty: NaN bounds");
+    assert(f64_is_nan(a2) == 1 && f64_is_nan(b2) == 1, "empty: NaN bounds");
     assert_eq(vec_len(tp.temperatures), 0, "and no temperatures");
 }
 
@@ -466,6 +463,16 @@ fn test_refused_allocations() {
     var gk: UsGridVisualization;
     var e5, f5 = us_grid_visualization_from_json_a(ta, doc, strlen(doc), &gk);
     assert_eq(is_err_result(e5), 1, "a decode on a refusing allocator is refused, not aborted");
+    test_allocator_fail_after(ta, 0 - 1);
+    # The copy of the diagram's kind is the decode's last allocation.
+    var dd = "[[],[],[],\"k\",0.5]";
+    var dn: UsCycleDiagramData;
+    var before = test_allocator_alloc_count(ta);
+    okc(us_cycle_diagram_data_from_json_a(ta, dd, strlen(dd), &dn), "a diagram decodes");
+    var took = test_allocator_alloc_count(ta) - before;
+    test_allocator_fail_after(ta, test_allocator_alloc_count(ta) + took - 1);
+    var e6, f6 = us_cycle_diagram_data_from_json_a(ta, dd, strlen(dd), &dn);
+    errc(e6, f6, US_ERR_OUT_OF_MEMORY, "the copy of the kind refused");
     test_allocator_fail_after(ta, 0 - 1);
 }
 

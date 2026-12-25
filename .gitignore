@@ -26,6 +26,7 @@ Thumbs.db
 *.pdb
 core
 core.*
+!core.cyr
 *.core
 
 # Coverage

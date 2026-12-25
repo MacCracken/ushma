@@ -4,8 +4,9 @@
 
 | Version | Supported |
 |---|---|
-| 2.0.x (Cyrius) | ✅ |
-| 1.4.x and earlier (Rust, frozen in `rust-old/`) | ❌ no fixes, no releases: its successor is 2.0 |
+| 2.1.x (Cyrius) | ✅ |
+| 2.0.x (Cyrius) | ✅ its fixes ship in 2.1, which changes no public function |
+| 1.4.x and earlier (Rust, frozen in `rust-old/`) | ❌ no fixes, no releases: its successor is 2.x |
 
 ## Reporting a Vulnerability
 

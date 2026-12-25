@@ -19,7 +19,7 @@ fn us_boltzmann_probability(energy: f64, temperature: f64): Result {
     }
     var ne: f64 = _us_neg(energy);
     var x: f64 = ne / (US_BOLTZMANN_K * temperature);
-    var p: f64 = _us_cr_exp(x);
+    var p: f64 = ganita_f64_exp_cr(x);
     return Ok(p);
 }
 
@@ -32,7 +32,7 @@ fn us_boltzmann_ratio(e1: f64, e2: f64, temperature: f64): Result {
     }
     var nd: f64 = _us_neg(e2 - e1);
     var x: f64 = nd / (US_BOLTZMANN_K * temperature);
-    var r: f64 = _us_cr_exp(x);
+    var r: f64 = ganita_f64_exp_cr(x);
     return Ok(r);
 }
 
@@ -43,7 +43,7 @@ fn us_entropy_from_microstates(num_microstates: f64): Result {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_entropy_from_microstates", "num_microstates",
             num_microstates));
     }
-    var l: f64 = _us_cr_ln(num_microstates);
+    var l: f64 = ganita_f64_ln_cr(num_microstates);
     var s: f64 = US_BOLTZMANN_K * l;
     return Ok(s);
 }
@@ -84,7 +84,7 @@ fn us_partition_translational(mass: f64, volume: f64, temperature: f64): Result 
     }
     var pi: f64 = F64_PI;
     var lsq: f64 = US_PLANCK * US_PLANCK / (2.0 * pi * mass * US_BOLTZMANN_K * temperature);
-    var pw: f64 = _us_cr_pow(lsq, 1.5);
+    var pw: f64 = ganita_f64_pow_cr(lsq, 1.5);
     var q: f64 = volume / pw;
     return Ok(q);
 }
@@ -126,7 +126,7 @@ fn us_partition_vibrational(frequency: f64, temperature: f64): Result {
     }
     var x: f64 = US_PLANCK * frequency / (US_BOLTZMANN_K * temperature);
     var nx: f64 = _us_neg(x);
-    var em: f64 = _us_cr_expm1(nx);
+    var em: f64 = ganita_f64_expm1_cr(nx);
     var den: f64 = _us_neg(em);
     if (_us_finite_gt(den, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_DIVISION_BY_ZERO, "us_partition_vibrational", "denominator", den));
@@ -153,11 +153,11 @@ fn us_maxwell_boltzmann_speed_pdf(speed: f64, mass: f64, temperature: f64): Resu
     }
     var pi: f64 = F64_PI;
     var a: f64 = mass / (2.0 * pi * US_BOLTZMANN_K * temperature);
-    var pa: f64 = _us_cr_pow(a, 1.5);
+    var pa: f64 = ganita_f64_pow_cr(a, 1.5);
     var coeff: f64 = 4.0 * pi * pa;
     var nm: f64 = _us_neg(mass);
     var ex: f64 = nm * speed * speed / (2.0 * US_BOLTZMANN_K * temperature);
-    var e: f64 = _us_cr_exp(ex);
+    var e: f64 = ganita_f64_exp_cr(ex);
     var f: f64 = coeff * speed * speed * e;
     return Ok(f);
 }
@@ -216,7 +216,7 @@ fn us_einstein_cv(einstein_temp: f64, temperature: f64): Result {
     }
     var x: f64 = einstein_temp / temperature;
     if (x > 500.0) { return Ok(0.0); }
-    var ex: f64 = _us_cr_exp(x);
+    var ex: f64 = ganita_f64_exp_cr(x);
     var den: f64 = (ex - 1.0) * (ex - 1.0);
     var ad: f64 = f64_abs(den);
     if (ad < 0.000000000000000000000000000001) {
@@ -235,7 +235,7 @@ fn _us_debye_integrand(x: f64): f64 {
         return s;
     }
     var nx: f64 = _us_neg(x);
-    var em: f64 = _us_cr_expm1(nx);
+    var em: f64 = ganita_f64_expm1_cr(nx);
     var r: f64 = x * x * x * x * (1.0 + em) / (em * em);
     return r;
 }

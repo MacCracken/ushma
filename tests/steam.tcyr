@@ -7,9 +7,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -442,8 +439,8 @@ fn test_superheated() {
     var hm: f64 = e.specific_enthalpy;
     var ha: f64 = e100.specific_enthalpy;
     var hb: f64 = e200.specific_enthalpy;
-    var lo: f64 = _us_min(ha, hb);
-    var hi: f64 = _us_max(ha, hb);
+    var lo: f64 = f64_min(ha, hb);
+    var hi: f64 = f64_max(ha, hb);
     assert(hm >= lo && hm <= hi, "150 kPa's h between the tiers'");
     var t1, w1 = us_superheated_lookup(573.15, 5000.0, &e);
     errc(t1, w1, US_ERR_SUPERHEAT_OUT_OF_RANGE, "below 10 kPa");

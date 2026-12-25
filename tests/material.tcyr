@@ -7,9 +7,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -101,6 +98,48 @@ fn reads(a, doc): i64 {
     return 0;
 }
 
+# A document whose name is the C string `nm`, spliced in as it is: 1 when it decodes, 0 when refused.
+fn reads_name(a, nm): i64 {
+    var sb = str_builder_new();
+    str_builder_add_cstr(sb, "{\"name\":\"");
+    str_builder_add_cstr(sb, nm);
+    str_builder_add_cstr(sb, "\",\"conductivity\":1,\"specific_heat\":2,\"density\":3,");
+    str_builder_add_cstr(sb, "\"melting_point\":4,\"boiling_point\":5}");
+    str_builder_putc(sb, 0);
+    return reads(a, load64(sb));
+}
+
+# A document that also holds the unknown field `zz` with the value `zv` (C string), first: 1 when it decodes, 0 when
+# refused.
+fn reads_unknown(a, zv): i64 {
+    var sb = str_builder_new();
+    str_builder_add_cstr(sb, "{\"zz\":");
+    str_builder_add_cstr(sb, zv);
+    str_builder_add_cstr(sb, ",\"name\":\"n\",\"conductivity\":1,\"specific_heat\":2,\"density\":3,");
+    str_builder_add_cstr(sb, "\"melting_point\":4,\"boiling_point\":5}");
+    str_builder_putc(sb, 0);
+    return reads(a, load64(sb));
+}
+
+# `n` levels of `open` around a 1 and closed by `shut` (bytes): a C string.
+fn nested(n, open, shut): i64 {
+    var sb = str_builder_new();
+    var k = 0;
+    while (k < n) {
+        str_builder_putc(sb, open);
+        if (open == 123) { str_builder_add_cstr(sb, "\"a\":"); }
+        k = k + 1;
+    }
+    str_builder_putc(sb, 49);
+    k = 0;
+    while (k < n) {
+        str_builder_putc(sb, shut);
+        k = k + 1;
+    }
+    str_builder_putc(sb, 0);
+    return load64(sb);
+}
+
 # A document with byte `c` at the `?` of `{"name":"a?b",…}`: 1 when it decodes, 0 when refused.
 fn reads_name_byte(a, c): i64 {
     var tail = "\",\"conductivity\":1,\"specific_heat\":2,\"density\":3,\"melting_point\":4,\"boiling_point\":5}";
@@ -135,16 +174,16 @@ fn test_json_edges() {
     assert_eq(reads_name_byte(a, 65), 1, "an ASCII name reads");
     assert_eq(reads_name_byte(a, 255), 0, "a byte that isn't UTF-8 refuses the document (serde_json too)");
     assert_eq(reads_name_byte(a, 128), 0, "a stray continuation byte refuses it");
-    assert_eq(reads_name_byte(a, 1), 0, "a raw control byte refuses it (serde_json too; bayan alone would read it)");
+    assert_eq(reads_name_byte(a, 1), 0, "a raw control byte refuses it (serde_json too)");
     assert_eq(reads_name_byte(a, 9), 0, "a raw tab refuses it");
     assert_eq(reads_name_byte(a, 127), 1, "DEL is not a control byte to JSON");
-    assert_eq(_us_utf8_valid("\xc3\xa9", 2), 1, "a 2-byte sequence");
-    assert_eq(_us_utf8_valid("\xf0\x9f\x98\x80", 4), 1, "a 4-byte sequence");
-    assert_eq(_us_utf8_valid("\xc0\xaf", 2), 0, "an overlong form");
-    assert_eq(_us_utf8_valid("\xed\xa0\x80", 3), 0, "a surrogate");
-    assert_eq(_us_utf8_valid("\xf4\x90\x80\x80", 4), 0, "past U+10FFFF");
-    assert_eq(_us_utf8_valid("\xe2\x82", 2), 0, "a truncated sequence");
-    assert_eq(_us_jr_raw_ok("{\"a\":\"x\\\"\\u0001\"}", 16), 1, "escapes are not raw bytes");
+    assert_eq(reads_name(a, "\xc3\xa9"), 1, "a 2-byte sequence");
+    assert_eq(reads_name(a, "\xf0\x9f\x98\x80"), 1, "a 4-byte sequence");
+    assert_eq(reads_name(a, "\xc0\xaf"), 0, "an overlong form");
+    assert_eq(reads_name(a, "\xed\xa0\x80"), 0, "a surrogate");
+    assert_eq(reads_name(a, "\xf4\x90\x80\x80"), 0, "past U+10FFFF");
+    assert_eq(reads_name(a, "\xe2\x82"), 0, "a truncated sequence");
+    assert_eq(reads_name(a, "x\\\"\\u0001"), 1, "escapes are not raw bytes");
     assert_eq(reads_k(a, "1e400"), 0, "1e400 is out of range (serde_json too)");
     assert_eq(reads_k(a, "true"), 0, "a bool is no f64");
     assert_eq(reads_k(a, "17"), 1, "an integer is an f64");
@@ -157,6 +196,58 @@ fn test_json_edges() {
     assert_eq(m.name, 0, "a refusal leaves *out unchanged");
     var t2, v2 = us_material_from_json_a(a, 0, 0, &m);
     assert_eq(is_err_result(t2), 1, "a null buffer is refused");
+}
+
+# The conductivity read from a document that gives it as `kv` (C string), as bits; -1 when the document is refused.
+fn k_bits(a, kv): i64 {
+    var sb = str_builder_new();
+    str_builder_add_cstr(sb, "[\"n\",");
+    str_builder_add_cstr(sb, kv);
+    str_builder_add_cstr(sb, ",2,3,4,5]");
+    var m: UsMaterial;
+    reset_via(a);
+    var t, v = us_material_from_json_a(a, load64(sb), load64(sb + 8), &m);
+    if (is_err_result(t) == 1) { return 0 - 1; }
+    var k: f64 = m.conductivity;
+    return load64(&k);
+}
+
+# Numbers as serde_json 1.0.154 reads them into an f64, whose bits these are: an integer of any size rounds to the
+# nearest double, and -0 keeps its sign.
+fn test_json_numbers() {
+    test_group("json numbers");
+    var a = arena_allocator_growable(4096);
+    assert_eq(k_bits(a, "-0"), 0x8000000000000000, "the integer -0 is -0.0");
+    assert_eq(k_bits(a, "0"), 0, "the integer 0 is +0.0");
+    assert_eq(k_bits(a, "9223372036854775807"), 0x43E0000000000000, "2^63 - 1 rounds to 2^63");
+    assert_eq(k_bits(a, "9223372036854775808"), 0x43E0000000000000, "2^63");
+    assert_eq(k_bits(a, "18446744073709551615"), 0x43F0000000000000, "2^64 - 1 rounds to 2^64");
+    assert_eq(k_bits(a, "18446744073709551616"), 0x43F0000000000000, "2^64, past a u64");
+    assert_eq(k_bits(a, "-9223372036854775809"), 0xC3E0000000000000, "below i64's minimum");
+    assert_eq(k_bits(a, "1e400"), 0 - 1, "past the largest double: refused");
+    assert_eq(k_bits(a, "-1e400"), 0 - 1, "and on the negative side");
+}
+
+# What serde ignores in a field it doesn't know, and refuses in one it does.
+fn test_json_unknown_fields() {
+    test_group("json unknown fields");
+    var a = arena_allocator_growable(4096);
+    assert_eq(reads_unknown(a, "{\"a\":1,\"a\":2}"), 1, "a repeated key inside an unknown field is ignored");
+    assert_eq(reads_unknown(a, "1,\"zz\":2"), 1, "an unknown field given twice is ignored");
+    assert_eq(reads_unknown(a, "1e400"), 1, "a number past the largest double in an unknown field is ignored");
+    assert_eq(reads_unknown(a, "1,\"name\":\"m\""), 0, "a known string field given twice is refused");
+    assert_eq(reads_unknown(a, "1,\"density\":3"), 0, "a known number field given twice is refused");
+    assert_eq(reads_unknown(a, "tru"), 0, "an unknown field must still be JSON");
+    assert_eq(reads_unknown(a, "\"\\ud83d\\ude00\""), 1, "a surrogate pair reads");
+    assert_eq(reads_unknown(a, "\"\\ud800\""), 0, "a lone surrogate escape is refused, where serde_json ignores it");
+    assert_eq(reads_unknown(a, "\"\xff\""), 0, "a string that isn't UTF-8 is refused, where serde_json ignores it");
+    assert_eq(reads_unknown(a, "{\"\xc3\":0}"), 0, "and so is a nested key that isn't");
+    assert_eq(reads_unknown(a, "1,\"\xff\":2"), 0, "a field name that isn't UTF-8 is refused (serde_json too)");
+    # A document may nest 512 levels. It is one itself, so an unknown value may nest 511 more.
+    assert_eq(reads_unknown(a, nested(511, 91, 93)), 1, "arrays to the depth limit read");
+    assert_eq(reads_unknown(a, nested(512, 91, 93)), 0, "one level more is refused");
+    assert_eq(reads_unknown(a, nested(511, 123, 125)), 1, "objects to the depth limit read");
+    assert_eq(reads_unknown(a, nested(512, 123, 125)), 0, "one level more is refused");
 }
 
 # Decoding on an arena reset each time doesn't grow the global heap.
@@ -191,6 +282,8 @@ fn main() {
     test_rust_material();
     test_presets();
     test_json_edges();
+    test_json_numbers();
+    test_json_unknown_fields();
     test_json_no_growth();
     return assert_summary();
 }

@@ -1,6 +1,6 @@
 # 0003 — `ThermalNetwork::solve` on ganita's Gaussian elimination
 
-**Status**: Accepted; amended 2026-11-11 (probe 9): LU, not elimination
+**Status**: Accepted; amended 2026-11-11 (probe 9): LU, not elimination; amended 2026-12-24 (2.1.0): ganita's own substitution
 **Date**: 2026-11-11
 
 ## Context
@@ -72,6 +72,21 @@ scratch:
 
 When ganita ships an allocator-taking `_lu_solve_a` (port plan §8), the stopgap gives way to it. Its bits are the
 same, so no golden row moves.
+
+## Amendment, 2026-12-24 (2.1.0): ganita's own substitution
+
+ganita 1.3.0 made `ganita_mat_lu_solve` allocate nothing, so `us_network_solve` calls it and the stopgap is gone. The
+network's scratch is one vector smaller, 3 words per free node instead of 4.
+- **The bits.** The 600 seeded networks and the golden rows are unchanged. 300,000 more random networks went through
+  2.0.1 and 2.1.0: 299,633 give the same answer, 199,075 of them solutions, identical bit for bit, and 100,558 refused
+  by both.
+- **The other 367** were refused by 2.0.1 and now solve. Their temperatures are within a few ulps of f64::MAX, where the
+  stopgap's running sum could pass the range though the temperature itself fits. ganita scales such a row and undoes the
+  scaling, and the answers agree with exact rational arithmetic to 5.0·10⁻¹⁴ relative. No network went the other way.
+- **What an overflow refuses** is now a matrix or right-hand side that doesn't fit an f64, which ganita refuses, and a
+  computed temperature that doesn't, which `us_network_solve` looks for in the solution (ADR 0002 row 16). The computed
+  temperature is what counts. Rounding can carry it past f64::MAX where the exact one fits, as in many chains whose two
+  ends are held at f64::MAX, and such a system is refused.
 
 ## Consequences
 

@@ -7,9 +7,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/stat.cyr"
@@ -230,7 +227,7 @@ fn test_regressions() {
         var r: f64 = b / a;
         var law: f64 = 12.0 * pi2 * pi2 / 5.0 * US_GAS_CONSTANT * (r * r * r);
         var dl: f64 = absdiff(cv / law, 1.0);
-        if ((is_ok(t) == 1 && _us_is_finite(cv) == 1 && dl < 0.000000000001) == 0) { ok = 0; }
+        if ((is_ok(t) == 1 && f64_is_finite(cv) == 1 && dl < 0.000000000001) == 0) { ok = 0; }
         k = k + 1;
     }
     assert_eq(ok, 1, "the T^3 law where exp(theta/T) overflowed, within 1e-12");

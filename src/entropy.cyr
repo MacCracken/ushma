@@ -29,8 +29,8 @@ fn us_ideal_gas_entropy_change(moles: f64, cv: f64, t1: f64, t2: f64, v1: f64, v
     if (_us_finite_gt(v2, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_VOLUME, "us_ideal_gas_entropy_change", "v2", v2));
     }
-    var lt: f64 = _us_cr_ln(t2 / t1);
-    var lv: f64 = _us_cr_ln(v2 / v1);
+    var lt: f64 = ganita_f64_ln_cr(t2 / t1);
+    var lv: f64 = ganita_f64_ln_cr(v2 / v1);
     var ds: f64 = moles * (cv * lt + US_GAS_CONSTANT * lv);
     return Ok(ds);
 }
@@ -48,7 +48,7 @@ fn us_isothermal_entropy_change(moles: f64, v1: f64, v2: f64): Result {
     if (_us_finite_gt(v2, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_VOLUME, "us_isothermal_entropy_change", "v2", v2));
     }
-    var lv: f64 = _us_cr_ln(v2 / v1);
+    var lv: f64 = ganita_f64_ln_cr(v2 / v1);
     var ds: f64 = moles * US_GAS_CONSTANT * lv;
     return Ok(ds);
 }
@@ -57,7 +57,7 @@ fn us_isothermal_entropy_change(moles: f64, v1: f64, v2: f64): Result {
 # Err(US_ERR_INVALID_TEMPERATURE) unless T > 0.
 #must_use
 fn us_heat_transfer_entropy(heat: f64, temperature: f64): Result {
-    if (_us_is_finite(heat) == 0) {
+    if (f64_is_finite(heat) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_heat_transfer_entropy", "heat", heat));
     }
     if (_us_finite_gt(temperature, 0.0) == 0) {
@@ -168,7 +168,7 @@ fn us_entropy_of_mixing(moles: f64, xs, n): Result {
     while (k < n) {
         var x3: f64 = load64(xs + (8 * k));
         if (x3 > 0.0) {
-            var lx: f64 = _us_cr_ln(x3);
+            var lx: f64 = ganita_f64_ln_cr(x3);
             s = s + x3 * lx;
         }
         k = k + 1;

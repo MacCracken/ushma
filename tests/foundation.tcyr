@@ -8,9 +8,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 
@@ -193,6 +190,94 @@ fn test_validate_failures() {
     sakshi_ring_clear();
 }
 
+# What the emit hook below last saw: the message and the field's value, with their lengths.
+var _T_HK_MSG = 0;
+var _T_HK_MSG_N = 0;
+var _T_HK_VAL = 0;
+var _T_HK_VAL_N = 0;
+
+# A sakshi emit hook that keeps the event's text. `fields` is a count and one {key, key_len, val, val_len} record.
+fn t_hook(ts, level, category, msg, msg_len, fields): i64 {
+    memcpy(_T_HK_MSG, msg, msg_len);
+    store8(_T_HK_MSG + msg_len, 0);
+    _T_HK_MSG_N = msg_len;
+    if (fields != 0) {
+        _T_HK_VAL_N = load64(fields + 32);
+        memcpy(_T_HK_VAL, load64(fields + 24), _T_HK_VAL_N);
+        store8(_T_HK_VAL + _T_HK_VAL_N, 0);
+    }
+    return 0;
+}
+
+# A refusal's value reaches a sakshi hook whole whatever its length, and costs no heap: Rust's Display writes 1e300 as
+# 301 digits and the smallest negative subnormal as 327 characters. sakshi's text and ring targets keep the first 256
+# bytes of an event, as they always have. ushma 2.0.1 built this text in a string builder laid out by hand on the
+# stack, and a value past 64 characters crashed there from cyrius 6.7.21 on.
+fn test_long_values() {
+    test_group("long refusal values");
+    _T_HK_MSG = alloc(1024);
+    _T_HK_VAL = alloc(1024);
+    var t[400];
+    var big: f64 = 1.0;
+    var k = 0;
+    while (k < 300) {
+        big = big * 10.0;
+        k = k + 1;
+    }
+    var n = fmt_float_display_buf(big, &t);
+    store8(&t + n, 0);
+    assert_eq(n, 301, "10^300 is 301 digits");
+    sakshi_set_level(SK_DEBUG);
+    sakshi_output_buffer();
+    sakshi_ring_clear();
+    var c = _us_fail_f(US_ERR_INVALID_CONDUCTIVITY, "us_conduction", "conductivity", big);
+    assert_eq(c, US_ERR_INVALID_CONDUCTIVITY, "the refusal returns its code");
+    var head[104];
+    memcpy(&head, "conductivity=", 13);
+    memcpy(&head + 13, &t, 80);
+    store8(&head + 93, 0);
+    assert_eq(ring_has(&head), 1, "the ring holds the value's start");
+    sakshi_set_emit_hook(&t_hook);
+    var used = alloc_used();
+    c = _us_fail_f(US_ERR_INVALID_CONDUCTIVITY, "us_conduction", "conductivity", big);
+    assert_eq(alloc_used() - used, 0, "no heap for it");
+    assert_eq(_T_HK_VAL_N, 301, "the hook gets 301 characters");
+    assert_streq(_T_HK_VAL, &t, "and they are the value's");
+    var tiny: f64 = 0x8000000000000001;
+    n = fmt_float_display_buf(tiny, &t);
+    store8(&t + n, 0);
+    assert_eq(n, 327, "the smallest negative subnormal is 327 characters");
+    c = _us_fail_f(US_ERR_INVALID_CONDUCTIVITY, "us_conduction", "conductivity", tiny);
+    assert_eq(_T_HK_VAL_N, 327, "the hook gets all of them");
+    assert_streq(_T_HK_VAL, &t, "and they are the value's");
+    used = alloc_used();
+    c = _us_fail_ff(US_ERR_INVALID_PARAMETER, "us_thermal_resistance_convection", "inputs", "h", tiny, "area", tiny);
+    assert_eq(alloc_used() - used, 0, "no heap for two of them");
+    assert_eq(c, US_ERR_INVALID_PARAMETER, "the two-value refusal returns its code");
+    assert_eq(_T_HK_VAL_N, 2 + 327 + 2 + 5 + 327, "`h=x, area=x` whole");
+    assert_streq(_T_HK_VAL + 2 + 327 + 2 + 5, &t, "the second value is whole");
+    # The longest message: the longest function name before each code's message.
+    k = 1;
+    var cut = 0;
+    while (k < US_ERR_COUNT) {
+        var fname = "us_cycle_diagram_data_from_cycle_result";
+        var m = us_error_message(k);
+        var c4 = _us_fail(k, fname);
+        if (c4 != k || _T_HK_MSG_N != strlen(fname) + 2 + strlen(m)) { cut = cut + 1; }
+        k = k + 1;
+    }
+    assert_eq(cut, 0, "no message is cut after the longest function name");
+    sakshi_clear_emit_hook();
+    var small[16];
+    store64(&small, 0);
+    store64(&small + 8, 0);
+    assert_eq(_us_txt_cstr(&small, 6, 2, "abcdefghij"), 6, "a text is cut at the end of its buffer");
+    assert(load8(&small + 5) == 100 && load8(&small + 6) == 0, "and nothing is written past it");
+    sakshi_output_buffer();
+    sakshi_set_level(SK_INFO);
+    sakshi_ring_clear();
+}
+
 # Every USHMA_LOG form.
 fn test_log_parse() {
     test_group("USHMA_LOG parsing");
@@ -242,6 +327,11 @@ fn test_spans() {
     _us_span_exit();
     assert_eq(sakshi_ring_event_count(), 0, "no span event at INFO");
     assert_eq(sakshi_span_depth(), 0, "no span opened at INFO");
+    sakshi_span_enter("caller", 6);
+    _us_span_enter("conduction", 10);
+    _us_span_exit();
+    assert_eq(sakshi_span_depth(), 1, "at INFO ushma's exit leaves the caller's span open");
+    sakshi_span_exit();
     sakshi_set_level(SK_DEBUG);
     sakshi_ring_clear();
     _us_span_enter("conduction", 10);
@@ -261,6 +351,7 @@ fn main() {
     test_rust_error_variants();
     test_validate_predicates();
     test_validate_failures();
+    test_long_values();
     test_log_parse();
     test_log_init();
     test_spans();

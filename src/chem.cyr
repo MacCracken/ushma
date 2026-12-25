@@ -99,7 +99,7 @@ fn us_ln_equilibrium_constant(delta_g: f64, temperature: f64): Result {
     if (_us_finite_gt(temperature, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_TEMPERATURE, "us_ln_equilibrium_constant", "temperature", temperature));
     }
-    if (_us_is_finite(delta_g) == 0) {
+    if (f64_is_finite(delta_g) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_ln_equilibrium_constant", "delta_g", delta_g));
     }
     var ng: f64 = _us_neg(delta_g);
@@ -118,7 +118,7 @@ fn us_equilibrium_constant(delta_g: f64, temperature: f64): Result {
         return Err(v);
     }
     var lk: f64 = v;
-    var k: f64 = _us_cr_exp(lk);
+    var k: f64 = ganita_f64_exp_cr(lk);
     if (_us_finite_gt(k, 0.0) == 0) {
         _us_span_exit();
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_equilibrium_constant", "ln_k", lk));
@@ -143,7 +143,7 @@ fn us_vant_hoff_k(k_ref: f64, delta_h: f64, t_ref: f64, t_target: f64): Result {
     }
     var nh: f64 = _us_neg(delta_h / US_GAS_CONSTANT);
     var ex: f64 = nh * (1.0 / t_target - 1.0 / t_ref);
-    var e: f64 = _us_cr_exp(ex);
+    var e: f64 = ganita_f64_exp_cr(ex);
     var k: f64 = k_ref * e;
     if (_us_finite_gt(k, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_vant_hoff_k", "exponent", ex));

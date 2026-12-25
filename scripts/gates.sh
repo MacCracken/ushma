@@ -13,9 +13,10 @@ OUT="${OUT:-/tmp/ushma-gates}"
 mkdir -p "$OUT"
 cd "$ROOT" || exit 2
 
-# Diagnostics that come from vendored lib/ and are recorded in docs/development/state.md.
-# Anything else is ushma's and fails the warning count.
-KNOWN='large static data|refusing to overwrite stdlib leaf .sakshi.|^warning:lib/'
+# Diagnostics that come from vendored lib/ and are recorded in docs/development/state.md: a build without dead-code
+# elimination, as the tests' are, still counts the stdlib's tables. Anything else is ushma's and fails the warning
+# count.
+KNOWN='large static data|^warning:lib/'
 
 # Every step that exits nonzero is named at the end, and the run then exits 1.
 FAILED=()
@@ -34,21 +35,16 @@ if [ -f scripts/oracle/Cargo.toml ]; then
     PAT='ok|fail|error|warn|pass|check' run cargo run --release --locked --manifest-path scripts/oracle/Cargo.toml -- --check
     PAT='warn|error|Finished' run cargo clippy --release --locked --manifest-path scripts/oracle/Cargo.toml --all-targets -- -D warnings
     PAT='self-checks|Error|assert' run python3 -I -B scripts/oracle/mpfr_ref.py
-    for py in validate.py probe_tables.py cr_verify.py mathx_tables.py; do
+    for py in validate.py probe_tables.py cr_verify.py rounding_cases.py; do
         if [ -f "scripts/oracle/$py" ]; then
             case "$py" in
-                mathx_tables.py)
-                    flag=--check
-                    [ -f ../kimiya/src/mathx_data.cyr ] && flag=--check-kimiya
-                    PAT='STALE|DIFFERS|current' run python3 -I -B "scripts/oracle/$py" "$flag" ;;
+                rounding_cases.py) PAT='STALE|current' run python3 -I -B "scripts/oracle/$py" --check ;;
                 probe_tables.py) PAT='FAIL|checked' run python3 -I -B "scripts/oracle/$py" . --all-targets ;;
                 cr_verify.py) PAT='MISMATCH|DIFFER|cr_verify:|special values' TAILN=6 run python3 -I -B "scripts/oracle/$py" ;;
                 *) PAT='FAIL|rows|ok|checked|mismatch' TAILN=6 run python3 -I -B "scripts/oracle/$py" . ;;
             esac
         fi
     done
-    PAT='vendor_fmtf' run python3 -I -B scripts/vendor_fmtf.py --check
-    PAT='vendor_mathx' run python3 -I -B scripts/vendor_mathx.py --check
 else
     skip "scripts/oracle/ (M0 part 2)"
 fi

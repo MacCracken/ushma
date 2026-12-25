@@ -6,13 +6,14 @@
 #
 # A refusal returns `Err(code)` (src/error.cyr) through `_us_fail*`: when DEBUG is on, it first reports where it
 # failed and on what value, as one sakshi event (`us_conduction: negative thermal conductivity`, with
-# `conductivity=-1`); otherwise it costs one level test. The value is written by fmtf's Display form into a stack
-# buffer, so a refusal never allocates unless a value's text is longer than the buffer.
+# `conductivity=-1`); otherwise it costs one level test. The event's texts are written into byte buffers on the stack,
+# an f64 in Rust's Display form (at most 327 bytes), so a refusal never allocates.
 
 # The smallest magnitude a divisor may have (Rust's 1e-30, written positionally).
 var _US_TINY: f64 = 0.000000000000000000000000000001;
 
-# −∞, a compile-time constant (_US_INF is +∞, src/mathx.cyr).
+# +∞ and −∞ as compile-time constants, folded into the inline checks below (the stdlib's F64_INFINITY is a variable).
+const _US_INF = 1.0 / 0.0;
 const _US_NEG_INF = 0.0 - 1.0 / 0.0;
 
 # −0.0, Rust's `sum` start: an empty f64 sum is −0.0, and −0.0 + −0.0 stays −0.0. `0.0 - 0.0` is +0.0, so the sign
@@ -57,25 +58,41 @@ fn _us_finite_ge_any(x: f64, bound: f64): i64 {
     return (x >= bound) & (x < _US_INF) & (x > _US_NEG_INF);
 }
 
-# A str_builder over a caller's stack buffer: header `hdr` (24 bytes: buf, len, cap) on `buf` of `cap` bytes. It grows
-# onto the heap only past `cap`, as any str_builder does.
-fn _us_sb_on(hdr, buf, cap): i64 {
-    store64(hdr, buf);
-    store64(hdr + 8, 0);
-    store64(hdr + 16, cap);
-    return hdr;
+# --- Refusals ---
+
+# Copies the `m` bytes at `p` to offset `n` of the `cap`-byte buffer `buf`, cut at its end: the text's new length.
+fn _us_txt(buf, cap, n, p, m): i64 {
+    var k = m;
+    if (k > cap - n) { k = cap - n; }
+    memcpy(buf + n, p, k);
+    return n + k;
+}
+
+# _us_txt for the C string `s`.
+fn _us_txt_cstr(buf, cap, n, s): i64 {
+    return _us_txt(buf, cap, n, s, strlen(s));
+}
+
+# _us_txt for the f64 `x`, as Rust's Display writes it.
+fn _us_txt_f64(buf, cap, n, x: f64): i64 {
+    var t[328];
+    var m = fmt_float_display_buf(x, &t);
+    return _us_txt(buf, cap, n, &t, m);
+}
+
+# The message `<fname>: <error message of code>` (C strings) into the `cap`-byte buffer `buf`: its length.
+fn _us_fail_msg(buf, cap, code, fname): i64 {
+    var n = _us_txt_cstr(buf, cap, 0, fname);
+    n = _us_txt_cstr(buf, cap, n, ": ");
+    return _us_txt_cstr(buf, cap, n, us_error_message(code));
 }
 
 # Emits the failure event for `code` in function `fname` (C strings): the message `<fname>: <error message>` with one
-# field, `what` = the text in builder `vb`.
-fn _us_fail_event(code, fname, what, vb) {
-    var mh[24];
-    var mbuf[160];
-    var mb = _us_sb_on(&mh, &mbuf, 160);
-    str_builder_add_cstr(mb, fname);
-    str_builder_add_cstr(mb, ": ");
-    str_builder_add_cstr(mb, us_error_message(code));
-    sakshi_log_kv(SK_DEBUG, load64(mb), load64(mb + 8), what, strlen(what), load64(vb), load64(vb + 8));
+# field, `what` = the `vn` bytes at `vp`.
+fn _us_fail_event(code, fname, what, vp, vn) {
+    var m[160];
+    var mn = _us_fail_msg(&m, 160, code, fname);
+    sakshi_log_kv(SK_DEBUG, &m, mn, what, strlen(what), vp, vn);
     return 0;
 }
 
@@ -83,13 +100,9 @@ fn _us_fail_event(code, fname, what, vb) {
 #must_use
 fn _us_fail(code, fname): i64 {
     if (sakshi_get_level() >= SK_DEBUG) {
-        var mh[24];
-        var mbuf[160];
-        var mb = _us_sb_on(&mh, &mbuf, 160);
-        str_builder_add_cstr(mb, fname);
-        str_builder_add_cstr(mb, ": ");
-        str_builder_add_cstr(mb, us_error_message(code));
-        sakshi_debug(load64(mb), load64(mb + 8));
+        var m[160];
+        var mn = _us_fail_msg(&m, 160, code, fname);
+        sakshi_debug(&m, mn);
     }
     return code;
 }
@@ -98,11 +111,9 @@ fn _us_fail(code, fname): i64 {
 #must_use
 fn _us_fail_f(code, fname, what, x: f64): i64 {
     if (sakshi_get_level() >= SK_DEBUG) {
-        var vh[24];
-        var vbuf[64];
-        var vb = _us_sb_on(&vh, &vbuf, 64);
-        _us_fmt_f64_display(vb, x);
-        _us_fail_event(code, fname, what, vb);
+        var v[328];
+        var vn = fmt_float_display_buf(x, &v);
+        _us_fail_event(code, fname, what, &v, vn);
     }
     return code;
 }
@@ -111,17 +122,15 @@ fn _us_fail_f(code, fname, what, x: f64): i64 {
 #must_use
 fn _us_fail_ff(code, fname, what, w1, x1: f64, w2, x2: f64): i64 {
     if (sakshi_get_level() >= SK_DEBUG) {
-        var vh[24];
-        var vbuf[96];
-        var vb = _us_sb_on(&vh, &vbuf, 96);
-        str_builder_add_cstr(vb, w1);
-        str_builder_putc(vb, 61);
-        _us_fmt_f64_display(vb, x1);
-        str_builder_add_cstr(vb, ", ");
-        str_builder_add_cstr(vb, w2);
-        str_builder_putc(vb, 61);
-        _us_fmt_f64_display(vb, x2);
-        _us_fail_event(code, fname, what, vb);
+        var v[768];
+        var vn = _us_txt_cstr(&v, 768, 0, w1);
+        vn = _us_txt_cstr(&v, 768, vn, "=");
+        vn = _us_txt_f64(&v, 768, vn, x1);
+        vn = _us_txt_cstr(&v, 768, vn, ", ");
+        vn = _us_txt_cstr(&v, 768, vn, w2);
+        vn = _us_txt_cstr(&v, 768, vn, "=");
+        vn = _us_txt_f64(&v, 768, vn, x2);
+        _us_fail_event(code, fname, what, &v, vn);
     }
     return code;
 }
@@ -129,13 +138,7 @@ fn _us_fail_ff(code, fname, what, w1, x1: f64, w2, x2: f64): i64 {
 # The refusal of `fname` with `code` on the text [p, p + n), named `what` (`"name"`). Returns `code`.
 #must_use
 fn _us_fail_s(code, fname, what, p, n): i64 {
-    if (sakshi_get_level() >= SK_DEBUG) {
-        var vh[24];
-        store64(&vh, p);
-        store64(&vh + 8, n);
-        store64(&vh + 16, n);
-        _us_fail_event(code, fname, what, &vh);
-    }
+    if (sakshi_get_level() >= SK_DEBUG) { _us_fail_event(code, fname, what, p, n); }
     return code;
 }
 
@@ -143,11 +146,9 @@ fn _us_fail_s(code, fname, what, p, n): i64 {
 #must_use
 fn _us_fail_i(code, fname, what, n): i64 {
     if (sakshi_get_level() >= SK_DEBUG) {
-        var vh[24];
-        var vbuf[32];
-        var vb = _us_sb_on(&vh, &vbuf, 32);
-        str_builder_add_int(vb, n);
-        _us_fail_event(code, fname, what, vb);
+        var v[32];
+        var vn = fmt_int_buf(n, &v);
+        _us_fail_event(code, fname, what, &v, vn);
     }
     return code;
 }

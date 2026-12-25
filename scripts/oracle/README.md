@@ -146,35 +146,24 @@ it also checks that each note's glibc value is this machine's libm result, and t
 `math.cr.tsv` has 26 rows (exp_m1 23, ln 1, powf 2), `transfer.cr.tsv` 8 (pow 4, exp 3, atan 1),
 `state.cr.tsv` 1 (pow), `entropy.cr.tsv` 1 (log), `steam.cr.tsv` 10 (log 5, exp 5), `cycle.cr.tsv` 3 (log 1, pow 2), `chem.cr.tsv` 3 (exp) and `stat.cr.tsv` 11 (expm1 10, exp 1).
 
-## mathx_tables.py
-
-Generates `src/mathx_data.cyr`, the tables and constants of `src/mathx.cyr`'s correctly rounded exp, expm1, ln,
-pow and atan2. It is vendored from kimiya's generator with the same algorithms (MPFR at 400 bits, exact
-`Fraction`s) and the same assertions on what each error analysis relies on, emitting only the 46 items ushma's
-closure reads. `--check` verifies the file is current. `--check-kimiya` also confirms every value is bit-identical
-to kimiya's `src/mathx_data.cyr` (the gates run it when kimiya's checkout is beside this one).
-
-From 2.0.1 the six tables are written in kimiya 2.0.2's form, a `const` string literal per table, on one line
-(`const _US_CR_EXP_T = "\x00…";   #skip-lint`): the 64-bit words little-endian, read with `load64(NAME + 8·i)`,
-never `&NAME` (cyrius 6.7.18 refuses the address of a const). The compiler counts no string literal as static data
-and stores identical literals once. So ushma's tables and the copies kimiya and its other vendors hold share one
-stored copy of the bytes in a program that links several of them. The scalars stay `var`s.
-`scripts/vendor_mathx.py --check` (beside this directory, not in it: it reads kimiya's git tag, not MPFR) holds
-each item to kimiya's tag byte for byte but the name, and regenerates `src/mathx.cyr`'s vendored part from that tag.
-
 ## cr_verify.py
 
-Checks `src/mathx.cyr`'s correctly rounded exp, expm1, ln, pow, atan2 and tanh against MPFR, bit for bit, on
-x86_64 ELF, PE (wine) and aarch64 (qemu). Each primitive gets about 10^6 seeded arguments:
-- binade-uniform over its domain, plus the dense regions where the code changes path;
-- the known hard-to-round cases;
-- the accurate path forced on 100,000 of them;
-- a check that the fast path agrees with the full result wherever its test passes, and that every target gives the
-  same bits and flags.
+Checks the six correctly rounded functions ushma computes on, ganita's exp, expm1, ln, pow, atan and tanh, against
+MPFR, bit for bit, on x86_64 ELF, PE (wine) and aarch64 (qemu). ganita verifies its own; this checks the copy the
+pinned toolchain ships, at the arguments ushma's formulas reach. Each function gets about 10^6 seeded arguments:
+- binade-uniform over its domain, plus the dense regions around its thresholds and reduction boundaries;
+- the published hard-to-round cases;
+- a check that every target gives the same bits.
 
-The families for the five vendored primitives are kimiya's, unchanged, and tanh's is ushma's own. It also checks
-x^2.5 over every binade, and the special values of pow, atan2 and tanh against MPFR and glibc. Options:
-`--only tanh,exp`, `--targets elf`, `--work DIR` (default `build/cr-verify`).
+The families for the first five are kimiya's, and tanh's is ushma's own. It also checks x^2.5 over every binade, and
+the special values of pow and tanh against MPFR and glibc. Options: `--only tanh,exp`, `--targets elf`, `--work DIR`
+(default `build/cr-verify`).
+
+## rounding_cases.py
+
+Generates `tests/rounding_data.cyr`: 87 hard-to-round arguments of the same six functions with their MPFR results,
+which `tests/rounding.tcyr` replays. So every `cyrius test` run holds the hardest cases on its own target, without
+MPFR or Python at hand. `--check` verifies the file is current.
 
 ## probe_tables.py
 

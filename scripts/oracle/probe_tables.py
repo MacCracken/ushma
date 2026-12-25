@@ -36,7 +36,7 @@ work = root / "build/oracle-probe"
 work.mkdir(parents=True, exist_ok=True)
 
 # Diagnostics from vendored lib/, recorded in docs/development/state.md.
-KNOWN = re.compile(r"large static data|refusing to overwrite stdlib leaf 'sakshi'|^\s+(kept|skipped) \(|"
+KNOWN = re.compile(r"large static data|^\s+(kept|skipped) \(|"
                    r"declare it in \[deps\] stdlib|^warning:lib/")
 
 checks = []   # (statement printing one value, kind 'f' | 'i' | 's', expected text, label)

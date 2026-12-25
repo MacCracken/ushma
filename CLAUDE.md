@@ -30,8 +30,8 @@ client. It provides the math; consumers decide what to do with it.
 
 ## Consumers
 
-kiran (thermal simulation), joshua (heat engines, thermal experiments) and soorat (thermal
-visualization, its `thermo` feature) use the Rust crate. None consumes the Cyrius port yet. The
+kiran (thermal simulation) and joshua (heat engines, thermal experiments) use the Rust crate.
+soorat (thermal visualization), badal, dravya, tara and vanaspati use the Cyrius library. The
 current list is in `state.md`.
 
 ## Quick Start
@@ -48,9 +48,7 @@ cargo test --manifest-path rust-old/Cargo.toml --all-features   # the Rust oracl
 ```sh
 cargo run --release --locked --manifest-path scripts/oracle/Cargo.toml -- --check   # golden corpus + generated .cyr up to date
 python3 -I -B scripts/oracle/validate.py .                                         # independent check of the corpus
-python3 -I -B scripts/oracle/mathx_tables.py --check                               # src/mathx_data.cyr current
-python3 -I -B scripts/vendor_fmtf.py --check                                      # src/fmtf.cyr is impetus's, renamed
-python3 -I -B scripts/vendor_mathx.py --check                                     # src/mathx.cyr is kimiya's tag, renamed
+python3 -I -B scripts/oracle/rounding_cases.py --check                             # tests/rounding_data.cyr current
 OUT=/tmp/ushma-gates bash scripts/gates.sh                                         # every gate, every target
 ```
 
@@ -172,17 +170,17 @@ each one is a bug:
 - **Never test an f64 for truth** (`if (x)`, `!x`): it tests the raw bits (−0.0 is true) and the compiler doesn't
   flag it (probe 12). Compare explicitly.
 - **Spans are level-gated.** `sakshi_span_enter` has no level check (192 ns per call even into its ring buffer,
-  probe 8), so instrumented functions use `_us_span_enter` / `_us_span_exit`, which test the level first (+1.6 ns
-  with DEBUG off).
+  probe 8), so instrumented functions use `_us_span_enter` / `_us_span_exit`, which test the level first. sakshi's own
+  gated pair (`sakshi_span_enter_at`) costs about twice as much with DEBUG off and keeps a count of the spans it
+  skipped, which two threads leave wrong.
 - **Results through out-pointers.** A wide result fills the caller's `out: *T` and the function returns a value-form
   `Result` (Ok(0) / Err(code)). Never a freshly allocated record in the payload, which leaks 56 B per call (probe 3).
 - **No per-call allocation on repeated paths.** Point lists go into a caller buffer or caller vecs that are refilled
   (`vec_truncate`); stepped state keeps its scratch, or resets an arena each step (probes 2, 4). The global heap
   never frees.
-- **Toolchain workarounds** (open issues at the pin; port plan §2.8).
-  - Bind a struct-returning call to a local before storing it into a field (`s.f = g(t.e)` miscompiles).
-  - Never put an attribute (`#must_use`, `#inline`) directly before a `var` or `const`; it
-    attaches to the next fn.
+- **Toolchain rules.**
+  - Put an attribute (`#must_use`, `#inline`) directly before its fn. Before a `var` or `const` the
+    compiler drops it, with a warning.
   - Wide results go through out-pointers, never a struct `Result` payload.
   - Never `alloc_reset`; per-step scratch lives in an arena.
 - **Constants and tables are generated, never typed by hand.** `scripts/oracle/` writes them from
@@ -228,7 +226,7 @@ Root files (required):
 docs/:
   development/ushma-port-plan.md — the port plan of record
   development/state.md           — live state
-  development/roadmap.md         — the 2.x.x work and the upstream catch-up list (done work is in the CHANGELOG)
+  development/roadmap.md         — the 2.x.x work and retiring rust-old/ (done work is in the CHANGELOG)
   development/port-parity.md     — measured parity baselines (M0 step 8)
   benchmarks-rust-v-cyrius.md    — Rust vs Cyrius benchmark record
   adr/NNNN-title.md              — architectural decision records (template.md)

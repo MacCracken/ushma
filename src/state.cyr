@@ -104,7 +104,7 @@ fn us_van_der_waals_pressure(moles: f64, temperature: f64, volume: f64, a: f64, 
         _us_span_exit();
         return Err(_us_fail_f(US_ERR_INVALID_VOLUME, "us_van_der_waals_pressure", "volume", volume));
     }
-    if (_us_is_finite(a) == 0 || _us_finite_ge(b, 0.0) == 0) {
+    if (f64_is_finite(a) == 0 || _us_finite_ge(b, 0.0) == 0) {
         _us_span_exit();
         return Err(_us_fail_ff(US_ERR_INVALID_PARAMETER, "us_van_der_waals_pressure", "parameters", "a", a, "b", b));
     }
@@ -137,7 +137,7 @@ fn us_isothermal_work(moles: f64, temperature: f64, v1: f64, v2: f64): Result {
     if (_us_finite_gt(v2, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_VOLUME, "us_isothermal_work", "v2", v2));
     }
-    var lr: f64 = _us_cr_ln(v2 / v1);
+    var lr: f64 = ganita_f64_ln_cr(v2 / v1);
     var w: f64 = moles * US_GAS_CONSTANT * temperature * lr;
     return Ok(w);
 }
@@ -166,7 +166,7 @@ fn us_adiabatic_temperature(t1: f64, v1: f64, v2: f64, gamma: f64): Result {
     if (_us_finite_gt(v2, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_VOLUME, "us_adiabatic_temperature", "v2", v2));
     }
-    var pw: f64 = _us_cr_pow(v1 / v2, gamma - 1.0);
+    var pw: f64 = ganita_f64_pow_cr(v1 / v2, gamma - 1.0);
     var t2: f64 = t1 * pw;
     return Ok(t2);
 }
@@ -185,7 +185,7 @@ fn us_compressibility_factor(pressure: f64, volume: f64, moles: f64, temperature
     if (_us_finite_gt(temperature, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_TEMPERATURE, "us_compressibility_factor", "temperature", temperature));
     }
-    if (_us_is_finite(moles) == 0) {
+    if (f64_is_finite(moles) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_compressibility_factor", "moles", moles));
     }
     var denom: f64 = moles * US_GAS_CONSTANT * temperature;
@@ -314,7 +314,7 @@ fn _us_critical_check(tc: f64, pc: f64, fname): i64 {
 # Redlich–Kwong's (a, b) from the critical constants: a = 0.42748·R²·T_c^2.5 / P_c, b = 0.08664·R·T_c / P_c.
 #must_use
 fn us_redlich_kwong_params(tc: f64, pc: f64): (f64, f64) {
-    var t25: f64 = _us_cr_pow(tc, 2.5);
+    var t25: f64 = ganita_f64_pow_cr(tc, 2.5);
     var a: f64 = 0.42748 * US_GAS_CONSTANT * US_GAS_CONSTANT * t25 / pc;
     var b: f64 = 0.08664 * US_GAS_CONSTANT * tc / pc;
     return (a, b);
@@ -385,7 +385,7 @@ fn us_peng_robinson_pressure(temperature: f64, molar_volume: f64, tc: f64, pc: f
         _us_span_exit();
         return Err(_us_fail_f(US_ERR_INVALID_VOLUME, "us_peng_robinson_pressure", "molar_volume", molar_volume));
     }
-    if (_us_is_finite(omega) == 0) {
+    if (f64_is_finite(omega) == 0) {
         _us_span_exit();
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_peng_robinson_pressure", "omega", omega));
     }
@@ -418,8 +418,8 @@ fn us_peng_robinson_pressure(temperature: f64, molar_volume: f64, tc: f64, pc: f
 #must_use
 fn us_pitzer_second_virial(temperature: f64, tc: f64, pc: f64, omega: f64): f64 {
     var tr: f64 = temperature / tc;
-    var p16: f64 = _us_cr_pow(tr, 1.6);
-    var p42: f64 = _us_cr_pow(tr, 4.2);
+    var p16: f64 = ganita_f64_pow_cr(tr, 1.6);
+    var p42: f64 = ganita_f64_pow_cr(tr, 4.2);
     var b0: f64 = 0.083 - 0.422 / p16;
     var b1: f64 = 0.139 - 0.172 / p42;
     var bv: f64 = (b0 + omega * b1) * US_GAS_CONSTANT * tc / pc;
@@ -470,11 +470,11 @@ fn us_compressibility_pitzer(pr: f64, tr: f64, omega: f64): Result {
     if (_us_finite_ge(pr, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_compressibility_pitzer", "pr", pr));
     }
-    if (_us_is_finite(omega) == 0) {
+    if (f64_is_finite(omega) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_compressibility_pitzer", "omega", omega));
     }
-    var p16: f64 = _us_cr_pow(tr, 1.6);
-    var p42: f64 = _us_cr_pow(tr, 4.2);
+    var p16: f64 = ganita_f64_pow_cr(tr, 1.6);
+    var p42: f64 = ganita_f64_pow_cr(tr, 4.2);
     var b0: f64 = 0.083 - 0.422 / p16;
     var b1: f64 = 0.139 - 0.172 / p42;
     var z0: f64 = 1.0 + b0 * pr / tr;
@@ -502,7 +502,7 @@ fn _us_mixture_check(ys, ny, vals, nv, fname): i64 {
     k = 0;
     while (k < nv) {
         var v: f64 = load64(vals + (8 * k));
-        if (_us_is_finite(v) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "value", v); }
+        if (f64_is_finite(v) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "value", v); }
         k = k + 1;
     }
     var s: f64 = _US_NEG_ZERO;

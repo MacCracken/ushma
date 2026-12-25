@@ -4,9 +4,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -105,8 +102,8 @@ fn lmtd_vs_ntu_same_heat_exchanger() {
     var q_lmtd: f64 = us_heat_exchanger_lmtd(500.0, 2.0, lmtd);
     var c_h: f64 = q_lmtd / (400.0 - 350.0);
     var c_c: f64 = q_lmtd / (330.0 - 300.0);
-    var c_min: f64 = _us_min(c_h, c_c);
-    var c_max: f64 = _us_max(c_h, c_c);
+    var c_min: f64 = f64_min(c_h, c_c);
+    var c_max: f64 = f64_max(c_h, c_c);
     var cr: f64 = c_min / c_max;
     var t2, v2 = us_ntu(500.0, 2.0, c_min);
     var n: f64 = okv(t2, v2, "NTU is Ok");

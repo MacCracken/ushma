@@ -1,5 +1,5 @@
 //! `fmtf.tsv` — the f64 text ushma writes (M1a): Rust's `Display` (`{}`) and serde_json 1.0.154's form
-//! (`serde_json::to_string`), for `src/fmtf.cyr`, the shortest-digit printer vendored from impetus (ADR 0005).
+//! (`serde_json::to_string`), for the stdlib's shortest-digit printer, `lib/float_text.cyr` (ADR 0005).
 //!
 //! The doubles: the specials (±0, ±∞, NaN, the extremes, the smallest subnormal), every power of two (2^-1074 …
 //! 2^1023, which include the exact ties the two Rust printers break differently: core up, zmij to even), the powers

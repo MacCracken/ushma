@@ -7,16 +7,14 @@
 #   each step, and scratch allocated once.
 #
 #   cyrius build scripts/probes/p2_memory.cyr build/p2 && ./build/p2
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
 
 # Debye's integrand x⁴eˣ/(eˣ − 1)², as 1.4.0 writes it: x⁴·e^(−x)/expm1(−x)².
 #must_use
 fn p2_debye(x: f64): f64 {
     if (x == 0.0) { return 0.0; }
     var nx: f64 = 0.0 - x;
-    var em: f64 = _us_cr_expm1(nx);
-    var ex: f64 = _us_cr_exp(nx);
+    var em: f64 = ganita_f64_expm1_cr(nx);
+    var ex: f64 = ganita_f64_exp_cr(nx);
     var x2: f64 = x * x;
     var r: f64 = ((x2 * x2) * ex) / (em * em);
     return r;

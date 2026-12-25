@@ -7,9 +7,6 @@
 include "src/constants.cyr"
 include "src/constants_private.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/bridge.cyr"
@@ -114,7 +111,7 @@ fn test_pravash() {
     var hn: f64 = us_velocity_to_convection_coefficient(_nan, 998.0, 0.001, 0.6, 4180.0, 0.05);
     zero(hn, "NaN velocity gives 0");
     var hv: f64 = us_velocity_to_convection_coefficient(1.0, 998.0, 0.001, 0.6, 4180.0, 0.05);
-    assert(_us_is_finite(hv) == 1 && hv > 0.0, "water at 1 m/s in a 5 cm pipe: h finite and positive");
+    assert(f64_is_finite(hv) == 1 && hv > 0.0, "water at 1 m/s in a 5 cm pipe: h finite and positive");
     var a: f64 = us_tke_to_eddy_thermal_diffusivity(1.0, 0.1);
     assert(a > 0.0, "k = 1 m²/s²: α_t > 0");
     var a0: f64 = us_tke_to_eddy_thermal_diffusivity(0.0, 0.1);
@@ -179,23 +176,23 @@ fn test_nan_fallbacks() {
     var mw: f64 = us_muscle_work_to_heat(_nan, 0.25);
     zero(mw, "muscle work, NaN power at a valid η: 0");
     var mf: f64 = us_muscle_work_to_heat(_nan, 1.5);
-    assert_eq(_us_is_nan(mf), 1, "muscle work, NaN power at the fallback η: NaN");
+    assert_eq(f64_is_nan(mf), 1, "muscle work, NaN power at the fallback η: NaN");
     var rh: f64 = us_reaction_heat_rate(_nan, 0.1);
-    assert_eq(_us_is_nan(rh), 1, "reaction heat, NaN ΔH: NaN");
+    assert_eq(f64_is_nan(rh), 1, "reaction heat, NaN ΔH: NaN");
     var st: f64 = us_temperature_to_thermal_strain(_nan, 0.000012, 293.15);
-    assert_eq(_us_is_nan(st), 1, "thermal strain, NaN T: NaN");
+    assert_eq(f64_is_nan(st), 1, "thermal strain, NaN T: NaN");
     var ss: f64 = us_thermal_gradient_to_stress(_nan, 200000000000.0, 0.000012, 1.0);
-    assert_eq(_us_is_nan(ss), 1, "thermal stress, NaN gradient: NaN");
+    assert_eq(f64_is_nan(ss), 1, "thermal stress, NaN gradient: NaN");
     var wb: f64 = us_humidity_to_wet_bulb(300.0, _nan);
-    assert_eq(_us_is_nan(wb), 1, "wet bulb, NaN humidity: NaN");
+    assert_eq(f64_is_nan(wb), 1, "wet bulb, NaN humidity: NaN");
     var tk: f64 = us_tke_to_eddy_thermal_diffusivity(_nan, 0.1);
-    assert_eq(_us_is_nan(tk), 1, "eddy diffusivity, NaN k: NaN");
+    assert_eq(f64_is_nan(tk), 1, "eddy diffusivity, NaN k: NaN");
     var bs: f64 = us_body_surface_area(_nan, 1.75);
-    assert_eq(_us_is_nan(bs), 1, "body surface area, NaN mass: NaN");
+    assert_eq(f64_is_nan(bs), 1, "body surface area, NaN mass: NaN");
     var sk: f64 = us_skin_radiation_loss(1.85, _nan, 293.0);
-    assert_eq(_us_is_nan(sk), 1, "skin radiation, NaN skin temperature: NaN");
+    assert_eq(f64_is_nan(sk), 1, "skin radiation, NaN skin temperature: NaN");
     var ma: f64 = us_muscle_activation_heat(_nan, 1000.0);
-    assert_eq(_us_is_nan(ma), 1, "muscle activation, NaN activation: NaN");
+    assert_eq(f64_is_nan(ma), 1, "muscle activation, NaN activation: NaN");
     var hv: f64 = us_velocity_to_convection_coefficient(1.0, _nan, 0.001, 0.6, 4180.0, 0.05);
     zero(hv, "convection, NaN density: 0");
 }

@@ -826,3 +826,23 @@ The printing is the examples' own (`docs/examples/print.cyr`), on the stdlib's `
 the fraction in f64 rather than exactly, so a value whose decimal expansion sits on a tie at the printed digit could
 print differently from Rust's `{:.N}`. None of the 142 lines does. It also writes a point and a digit at 0 decimals
 (`123.0` for `{:.0}`), which the helper cuts.
+
+## 12. 2.1.0 (2026-12-24)
+
+cyrius 6.7.24, hisab 3.6.0. The code ushma carried for gaps upstream gave way to the stdlib's (CHANGELOG `[2.1.0]`), so
+what sections 1 to 11 say of `src/mathx.cyr`, `src/fmtf.cyr` and the substitution over ganita's factors is how it was
+until 2.0.1.
+
+- **The corpus** is the one 2.0.0 was made with; no row was recorded again. The summary is `154363 ok, 0 failed, 0
+  measured, 0 pending, 85 accepted (ADR 4: 68)`, where 2.0.1's was 154,256 and 192. The 107 rows between them are JSON
+  documents 2.0.1 refused, or read with the wrong sign of zero, and 2.1.0 reads as serde does. Of ADR 5's 112 accepted
+  rows 5 are left, each a count of 2⁶³ or more.
+- **The correctly rounded functions** (ganita's `_cr` tier): 0 ulp on every class-C row, and no mismatch with MPFR on
+  6,702,905 arguments, with the same bits on ELF, PE and aarch64 (`cr_verify.py`).
+- **The f64 text** (`lib/float_text.cyr`): `fmt_float_serde` and `fmt_float_display` give serde_json's and Rust's bytes on
+  all 160,378 doubles of probe 11 and all 26,088 rows of `fmtf.tsv`.
+- **Networks:** 300,000 random networks through 2.0.1 and 2.1.0. 299,633 agree (199,075 solutions bit for bit, 100,558
+  refusals), and the other 367, with temperatures within a few ulps of f64::MAX, are solved now (ADR 0003).
+- **hisab 3.6.0** gives 3.4.1's bits on 20,000 seeded `us_debye_cv` and 40,000 seeded steam lookups.
+- **Probe 10** (the consumers of each bundle, on ELF, PE and aarch64) and **probe 11** (serde_json's documents) were
+  rerun on 6.7.24 and pass, with no warning on any target.

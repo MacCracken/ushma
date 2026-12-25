@@ -225,7 +225,7 @@ fn _us_sr_bounds(p, n, out) {
         var t: f64 = load64(p + 8 * k);
         var d: f64 = t - t;
         if (d == 0.0) {
-            # _us_min(lo, t) and _us_max(hi, t) inline: t is finite, and an equal t (±0) replaces the bound.
+            # f64_min(lo, t) and f64_max(hi, t) inline: t is finite, and an equal t (±0) replaces the bound.
             if ((lo < t) == 0) { lo = t; }
             if ((hi > t) == 0) { hi = t; }
         }
@@ -236,19 +236,8 @@ fn _us_sr_bounds(p, n, out) {
         store64(out + 8, hi);
         return 0;
     }
-    var nan: f64 = _us_nan();
-    store64(out, nan);
-    store64(out + 8, nan);
-    return 0;
-}
-
-# Copies the `n` words at `src` to `dst`, a word at a time (the stdlib memcpy copies a byte at a time).
-fn _us_sr_copy(dst, src, n) {
-    var k = 0;
-    while (k < n) {
-        store64(dst + 8 * k, load64(src + 8 * k));
-        k = k + 1;
-    }
+    store64(out, F64_NAN);
+    store64(out + 8, F64_NAN);
     return 0;
 }
 
@@ -279,8 +268,8 @@ fn us_grid_visualization_from_grid_2d(v: *UsGridVisualization, grid: *UsGrid2D):
     var have = vec_len(grid.nodes);
     if (have > n) { have = n; }
     var dst = slice_ptr(v.values);
-    _us_sr_copy(dst, slice_ptr(grid.nodes), have);
-    var nan: f64 = _us_nan();
+    memcpy(dst, slice_ptr(grid.nodes), 8 * have);
+    var nan: f64 = F64_NAN;
     var k = have;
     while (k < n) {
         store64(dst + 8 * k, nan);
@@ -316,7 +305,7 @@ fn us_temperature_profile_from_grid_1d(p: *UsTemperatureProfile, grid: *UsGrid1D
         return Err(_us_fail_i(US_ERR_OUT_OF_MEMORY, "us_temperature_profile_from_grid_1d", "nodes", n));
     }
     var dst = slice_ptr(p.temperatures);
-    _us_sr_copy(dst, slice_ptr(grid.nodes), n);
+    memcpy(dst, slice_ptr(grid.nodes), 8 * n);
     var b[16];
     _us_sr_bounds(dst, n, &b);
     var dx: f64 = grid.dx;
@@ -375,7 +364,7 @@ fn us_cycle_diagram_data_from_cycle_result(d: *UsCycleDiagramData, r: *UsCycleRe
     var sp = slice_ptr(d.state_points);
     var i = 0;
     while (i < n) {
-        _us_sr_copy(sp + 32 * i, st + 40 * i, 4);
+        memcpy(sp + 32 * i, st + 40 * i, 32);
         i = i + 1;
     }
     var eff: f64 = r.efficiency;
@@ -424,8 +413,8 @@ fn us_network_visualization_from_network(v: *UsNetworkVisualization, net: *UsNet
     var tp = slice_ptr(v.node_temperatures);
     var given = n;
     if (given > nn) { given = nn; }
-    _us_sr_copy(tp, temperatures, given);
-    var nan: f64 = _us_nan();
+    memcpy(tp, temperatures, 8 * given);
+    var nan: f64 = F64_NAN;
     k = given;
     while (k < nn) {
         store64(tp + 8 * k, nan);
@@ -471,7 +460,7 @@ fn us_heat_flux_field_from_grid_2d(f: *UsHeatFluxField, grid: *UsGrid2D, conduct
     var dx2: f64 = 2.0 * dx;
     var dy2: f64 = 2.0 * dy;
     var nk: f64 = _us_neg(conductivity);
-    var nan: f64 = _us_nan();
+    var nan: f64 = F64_NAN;
     var max_mag: f64 = 0.0;
     var iy = 0;
     while (iy < ny) {
@@ -654,8 +643,8 @@ fn _us_jr_grid_visualization(a, v, out: *UsGridVisualization): i64 {
     x.nx = load64(&w);
     x.ny = load64(&w + 8);
     var xb = &x;
-    _us_sr_copy(xb + 32, &w + 16, 4);
-    _us_sr_copy(xb + 64, &b, 2);
+    memcpy(xb + 32, &w + 16, 32);
+    memcpy(xb + 64, &b, 16);
     memcpy(out, &x, sizeof(UsGridVisualization));
     return 0;
 }
@@ -711,7 +700,7 @@ fn _us_jr_temperature_profile(a, v, out: *UsTemperatureProfile): i64 {
     if (_us_jr_f64(_us_jr_at(v, form, 4, "min_temp"), &w + 56) == 0) { return 1; }
     if (_us_jr_f64(_us_jr_at(v, form, 5, "max_temp"), &w + 64) == 0) { return 1; }
     var xb = &x;
-    _us_sr_copy(xb + 16, &w, 9);
+    memcpy(xb + 16, &w, 72);
     memcpy(out, &x, sizeof(UsTemperatureProfile));
     return 0;
 }
@@ -825,10 +814,7 @@ fn _us_jr_cycle_diagram_data(a, v, out: *UsCycleDiagramData): i64 {
     var kn[8];
     var kv = _us_jr_at(v, form, 3, "kind");
     if (kv == 0 || bayan_json_v_tag(kv) != JTAG_STR) { return 1; }
-    if (_us_jr_str(a, kv, &kp, &kn) == 0) {
-        if (_us_utf8_valid(str_data(bayan_json_v_str(kv)), str_len(bayan_json_v_str(kv))) == 0) { return 1; }
-        return 3;
-    }
+    if (_us_jr_str(a, kv, &kp, &kn) == 0) { return 3; }
     var eff[8];
     if (_us_jr_f64(_us_jr_at(v, form, 4, "efficiency"), &eff) == 0) { return 1; }
     x.kind = load64(&kp);
@@ -936,7 +922,7 @@ fn _us_jr_heat_flux_field(a, v, out: *UsHeatFluxField): i64 {
     x.nx = load64(&w);
     x.ny = load64(&w + 8);
     var xb = &x;
-    _us_sr_copy(xb + 32, &w + 16, 3);
+    memcpy(xb + 32, &w + 16, 24);
     memcpy(out, &x, sizeof(UsHeatFluxField));
     return 0;
 }

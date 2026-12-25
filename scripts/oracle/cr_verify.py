@@ -1,22 +1,17 @@
-"""Verify src/mathx.cyr's correctly rounded exp, expm1, ln, pow, atan2 and tanh against MPFR (ADR 0004), on every
-target.
+"""Verify the correctly rounded functions ushma computes on, ganita's exp, expm1, ln, pow, atan and tanh, against MPFR
+(ADR 0004), on every target.
 
-Vendored from kimiya's scripts/oracle/cr_verify.py (kimiya commit 5b14c85): its argument families for the five
-vendored primitives (exp, expm1, ln, pow, atan2), with the published hard cases, unchanged; and a family of ushma's own
-for tanh (M0 part 2c-3). For each primitive it generates seeded arguments (deterministic: random.Random with fixed
-seeds), builds a probe program that calls the Cyrius function on every argument, runs it on each target, and compares
-every result bit for bit with the correctly rounded MPFR value (scripts/oracle/mpfr_ref.py). Each primitive gets:
-- about 10^6 arguments: binade-uniform over the domain plus the dense regions where the code changes path or the
-  rounding is delicate (thresholds +- thousands of ulps, reduction boundaries, tiny-argument ends, table edges), every
-  special and exact case, and the known hard-to-round arguments (Lefevre–Muller for exp, ln and atan; Hubrecht,
-  Jeannerod and Zimmermann for pow);
-- the accurate path forced (the _us_cr_<f>_acc entry point) on 100,000 of them plus the special/hard section;
-- the fast path checked against the full result wherever its test passes.
-tanh's family: binade-uniform |x| < 64 (both signs), typical ranges and the fin range mL in [0, 50], 3,000 ulps either
-side of the tiny threshold 2^-27 and of TANH_ONE, the expm1 branch point 2a = 2^-6, and 2a at the exp core's table
-boundaries K*ln2/512 and (K + 1/2)*ln2/512.
-It also checks x^2.5 (ushma's Redlich–Kwong Tc^2.5) against MPFR over every binade, and the special values of pow,
-atan2 and tanh against glibc (ctypes, libm.so.6) as well as MPFR.
+ganita, a stdlib library, verifies its own; this checks the copy the pinned toolchain ships, at the arguments ushma's
+formulas reach. For each function it generates seeded arguments (deterministic: random.Random with fixed seeds), builds
+a probe program that calls the Cyrius function on every argument, runs it on each target, and compares every result bit
+for bit with the correctly rounded MPFR value (scripts/oracle/mpfr_ref.py). Each function gets about 10^6 arguments:
+binade-uniform over the domain plus the dense regions where the rounding is delicate (thresholds +- thousands of ulps,
+reduction boundaries, tiny-argument ends, table edges), every special and exact case, and the published hard-to-round
+arguments (Lefevre-Muller for exp, ln and atan; Hubrecht, Jeannerod and Zimmermann for pow). tanh's: binade-uniform
+|x| < 64 (both signs), typical ranges and the fin range mL in [0, 50], 3,000 ulps either side of 2^-27 and of the last
+argument whose tanh is below 1, 2a = 2^-6, and 2a at K*ln2/512 and (K + 1/2)*ln2/512. It also checks x^2.5 (ushma's
+Redlich-Kwong Tc^2.5) against MPFR over every binade, and the special values of pow and tanh against glibc (ctypes,
+libm.so.6) as well as MPFR.
 
     python3 -I -B scripts/oracle/cr_verify.py                      # every function, ELF, PE (wine), aarch64 (qemu)
     python3 -I -B scripts/oracle/cr_verify.py --only tanh,exp      # a subset
@@ -48,22 +43,26 @@ def _load(name):
 
 mpfr_ref = _load("mpfr_ref")
 
-FUNCS = [  # (id, name, full entry, accurate entry, MPFR reference); ids as kimiya's, tanh ushma's own
-    (0, "exp", "_us_cr_exp", "_us_cr_exp_acc", mpfr_ref.exp),
-    (2, "expm1", "_us_cr_expm1", "_us_cr_expm1_acc", mpfr_ref.expm1),
-    (3, "ln", "_us_cr_ln", "_us_cr_ln_acc", mpfr_ref.log),
-    (5, "pow", "_us_cr_pow", "_us_cr_pow_acc", mpfr_ref.pow),
-    (8, "atan2", "_us_cr_atan2", "_us_cr_atan2_acc", mpfr_ref.atan2),
-    (40, "tanh", "_us_cr_tanh", "_us_cr_tanh_acc", mpfr_ref.tanh),
+FUNCS = [  # (id, name, the Cyrius function, MPFR reference)
+    (0, "exp", "ganita_f64_exp_cr", mpfr_ref.exp),
+    (2, "expm1", "ganita_f64_expm1_cr", mpfr_ref.expm1),
+    (3, "ln", "ganita_f64_ln_cr", mpfr_ref.log),
+    (5, "pow", "ganita_f64_pow_cr", mpfr_ref.pow),
+    (8, "atan", "ganita_f64_atan_cr", mpfr_ref.atan),
+    (40, "tanh", "ganita_f64_tanh_cr", mpfr_ref.tanh),
 ]
-ARITY = {5: 2, 8: 2}   # argument words; 1 elsewhere
+ARITY = {5: 2}   # argument words; 1 elsewhere
 N_UNIFORM = 700_000
-N_ACC = 100_000
 
 fb = mpfr_ref.from_bits
 bits = mpfr_ref.bits
 INF = float("inf")
 NAN = float("nan")
+
+# Where each function's result leaves the finite or the distinguishable range: the last argument before it does (found
+# with MPFR). Only the centres of dense sampling; every result is compared with MPFR whatever these are.
+LIMITS = {"EXP_OVF": 709.782712893384, "EXP_UNF": -745.1332191019411, "EXPM1_OVF": 709.782712893384,
+          "EXPM1_M1": -37.42994775023704, "TANH_ONE": 19.061547465398494}
 
 
 def ulps(x, k):
@@ -293,113 +292,27 @@ HARD_ATAN = [float.fromhex(h) for h in (
     "0x1.06b8e2c3cc000p+52")]  # the last: 4621447055448553/2^11, arctan's worst case above 2.25e12 (1 0^45)
 
 
-def atan2_specials():
-    vals = [0.0, -0.0, fb(1), -fb(1), 1.0, -1.0, 2.0, -0.5, fb(0x7FEFFFFFFFFFFFFF), -fb(0x7FEFFFFFFFFFFFFF),
-            INF, -INF, NAN, 3.0, -3.0, 2.0 ** -1022, -(2.0 ** -1022), 1e300, -1e-300]
-    return [(y, x) for y in vals for x in vals]
-
-
-def _vec(rng, scale):
-    return [rng.uniform(-1.0, 1.0) * scale for _ in range(3)]
-
-
-def _cross(a, b):
-    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-
-
-def _dot(a, b):
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def bond_and_dihedral(rng, n):
-    """atan2(|ba x bc|, ba.bc) (potential::bond_angle) and atan2(|b2| b1.n2, n1.n2) (dihedral_angle), as the
-    oracle computes them in doubles, at Angstrom (1) and metre (1e-10) scales, with near-collinear and
-    perpendicular geometries."""
-    bond, dih = [], []
-    for _ in range(n):
-        sc = rng.choice([1.0, 1e-10, 1.5, 1e-9, 3.7e-11])
-        ba = _vec(rng, sc)
-        bc = _vec(rng, sc)
-        shape = rng.random()
-        if shape < 0.25:                         # near-collinear (angle near 0 or pi)
-            eps = 2.0 ** rng.uniform(-50, -5)
-            sgn = rng.choice([1.0, -1.0])
-            bc = [sgn * v * rng.uniform(0.5, 2.0) + eps * sc * rng.uniform(-1, 1) for v in ba]
-        elif shape < 0.4:                        # near-perpendicular
-            c = _cross(ba, _vec(rng, sc))
-            nn = math.sqrt(_dot(c, c)) or 1.0
-            bc = [v / nn * sc + 2.0 ** rng.uniform(-50, -5) * sc * rng.uniform(-1, 1) for v in c]
-        cr = _cross(ba, bc)
-        bond.append((math.sqrt(_dot(cr, cr)), _dot(ba, bc)))
-        b1, b2, b3 = _vec(rng, sc), _vec(rng, sc), _vec(rng, sc)
-        if shape < 0.2:
-            b3 = [v + 2.0 ** rng.uniform(-40, -5) * sc * rng.uniform(-1, 1) for v in b1]
-        n1 = _cross(b1, b2)
-        n2 = _cross(b2, b3)
-        dih.append((math.sqrt(_dot(b2, b2)) * _dot(b1, n2), _dot(n1, n2)))
-    return bond, dih
-
-
-def args_atan2(rng, lim):
+def args_atan(rng, lim):
     sgn = lambda: rng.choice((1.0, -1.0))
-    quad = [(sgn() * binade_uniform(rng, 1, -1074, 1023, signs=(1,))[0],
-             sgn() * binade_uniform(rng, 1, -1074, 1023, signs=(1,))[0]) for _ in range(300_000)]
-    diffs = []
-    for _ in range(200_000):                     # every exponent difference, -2097 ... 2097
-        d = rng.randint(-2097, 2097)
-        lo, hi = max(-1074, -1074 - d), min(1023, 1023 - d)
-        e = rng.randint(lo, hi)
-        y = binade_uniform(rng, 1, e + d, e + d, signs=(1,))[0]
-        x = binade_uniform(rng, 1, e, e, signs=(1,))[0]
-        diffs.append((sgn() * y, sgn() * x))
-    near_pi = [(sgn() * x * 2.0 ** -rng.uniform(0, 80), -x) for x in
-               (binade_uniform(rng, 1, -900, 900, signs=(1,))[0] for _ in range(60_000))]
-    near_pio2 = [(sgn() * y, sgn() * y * 2.0 ** -rng.uniform(0, 80)) for y in
-                 (binade_uniform(rng, 1, -900, 900, signs=(1,))[0] for _ in range(60_000))]
-    sub = []
-    for _ in range(60_000):                      # quotients from 2^-1100 to 2^-1015 (x > 0): subnormal, and below
-        eq = rng.randint(-1100, -1015)
-        ex = rng.randint(-1074 - eq, 1023)
-        x = binade_uniform(rng, 1, ex, ex, signs=(1,))[0]
-        y = binade_uniform(rng, 1, eq + ex, eq + ex, signs=(1,))[0]
-        sub.append((sgn() * y, x))
-    for _ in range(20_000):                      # exact quotients, midpoints (2K+1)*2^-1075 among them
-        k = rng.randint(1, 1 << rng.randint(1, 52)) | 1
-        b = rng.randint(1, 1021)
-        a = rng.choice([-1075, -1075, -1076, -1074, -1060, rng.randint(-1100, -1000)])
-        y = math.ldexp(float(k), a + b)
-        if y != 0.0 and math.isfinite(y):
-            sub.append((sgn() * y, math.ldexp(1.0, b)))
-            sub.append((sgn() * y * 3.0, math.ldexp(3.0, b)))
-    sub += [(3 * 2.0 ** -60, 2.0 ** 1015), (-3 * 2.0 ** -60, 2.0 ** 1015), (5 * 2.0 ** -61, 2.0 ** 1015),
-            (2.0 ** -1074, 1.5), (2.0 ** -1074, 2.0 ** 1023), (fb(3), 2.0)]
-    jpts = []
-    for _ in range(30_000):                      # |y/x| near (j + 1/2)/256, near j/256, near 1
-        j = rng.randint(0, 255)
-        x = sgn() * binade_uniform(rng, 1, -500, 500, signs=(1,))[0]
+    edges = []
+    for _ in range(40_000):                      # |x| near (j + 1/2)/256, near j/256, near 1, and their reciprocals
+        j = rng.randint(1, 255)
         for z in ((j + 0.5) / 256, j / 256 + 2.0 ** -rng.uniform(20, 52), 1.0 - 2.0 ** -rng.uniform(1, 53)):
-            jpts.append((sgn() * abs(x) * z, x))
-    jpts += [(v, v) for v in binade_uniform(rng, 2000, -1074, 1023)] + \
-        [(v, -v) for v in binade_uniform(rng, 2000, -1074, 1023)]
-    bond, dih = bond_and_dihedral(rng, 100_000)
-    hard = [(h, 1.0) for h in HARD_ATAN] + [(-h, 1.0) for h in HARD_ATAN] + \
-        [(h * 2.0 ** k, 2.0 ** k) for h in HARD_ATAN for k in (-1000, -60, -1, 1, 60, 900)] + \
-        [(1.0, h) for h in HARD_ATAN] + [(-1.0, -h) for h in HARD_ATAN]
+            edges.append(sgn() * z)
+            edges.append(sgn() / z)
     return [
-        ("special", atan2_specials() + hard),
-        ("quadrants, binade-uniform", quad),
-        ("every exponent difference", diffs),
-        ("near +-pi (|y| << |x|, x < 0)", near_pi),
-        ("near +-pi/2 (|x| << |y|)", near_pio2),
-        ("subnormal and exact quotients", sub),
-        ("|y/x| near j/256 and 1, |y| = |x|", jpts),
-        ("bond angles", bond),
-        ("dihedral angles", dih),
+        ("special+hard", list(SPECIALS) + HARD_ATAN + [-h for h in HARD_ATAN] + [1.0 / h for h in HARD_ATAN]),
+        ("binade-uniform", binade_uniform(rng, N_UNIFORM, -1074, 1023)),
+        ("typical [-10,10]", [rng.uniform(-10.0, 10.0) for _ in range(50_000)]),
+        ("tiny |x|", [sgn() * 2.0 ** rng.uniform(-60, -20) for _ in range(60_000)]
+         + around(2.0 ** -27, 2000) + around(-2.0 ** -27, 2000)),
+        ("near +-pi/2", [sgn() * 2.0 ** rng.uniform(20, 80) for _ in range(60_000)]),
+        ("|x| near j/256 and 1", edges),
     ]
 
 
 def args_tanh(rng, lim):
-    """ushma's own (M0 part 2c-3): the regions where _us_cr_tanh changes path or the rounding is delicate."""
+    """The regions where tanh's evaluation changes path or the rounding is delicate."""
     one = lim["TANH_ONE"]
     tiny = 2.0 ** -27
     red = []
@@ -424,85 +337,60 @@ def args_tanh(rng, lim):
 
 
 def gen_args(name, lim):
-    rng = random.Random({"exp": 1001, "expm1": 1003, "ln": 1004, "pow": 1006, "atan2": 1009, "tanh": 1040}[name])
-    sections = {"exp": args_exp, "expm1": args_expm1, "ln": args_log, "pow": args_pow, "atan2": args_atan2,
+    rng = random.Random({"exp": 1001, "expm1": 1003, "ln": 1004, "pow": 1006, "atan": 1009, "tanh": 1040}[name])
+    sections = {"exp": args_exp, "expm1": args_expm1, "ln": args_log, "pow": args_pow, "atan": args_atan,
                 "tanh": args_tanh}[name](rng, lim)
-    xs = [x for _, sec in sections for x in sec]
-    spans = []
-    i = 0
-    for tag, sec in sections:
-        spans.append((tag, i, i + len(sec)))
-        i += len(sec)
-    head = len(sections[0][1])
-    acc = xs[:head] + [xs[i] for i in random.Random(77).sample(range(len(xs)), min(N_ACC, len(xs)))]
-    return xs, acc, spans
+    return [x for _, sec in sections for x in sec]
 
 
-PROBE = r'''# GENERATED by scripts/oracle/cr_verify.py. Reads job.bin (u64 words: function id, mode, n, then n arguments,
-# two words each for pow and atan2) and writes res.bin. Mode 0: for each argument the function's result, the fast
-# path's result and one byte, 1 if the fast path's test passed. Mode 1: the accurate path's result alone.
-# The probe's own names carry `crv_`: the stdlib leaves share one namespace with it (lib/process.cyr defines `run`).
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
+PROBE = r'''# GENERATED by scripts/oracle/cr_verify.py. Reads job.bin (u64 words: function id, n, then n arguments, two words
+# each for pow) and writes res.bin, the n results. The probe's own names carry `crv_`: the stdlib leaves share one
+# namespace with it.
 
 var WORDS = WMAX;
 
 # The arity of function id fid, in argument words.
 #must_use
 fn crv_arity(fid): i64 {
-    if (fid == 5 || fid == 8) { return 2; }
+    if (fid == 5) { return 2; }
     return 1;
 }
 
-# (full result, fast result, fast flag) in mode 0, (accurate result, accurate result, 0) in mode 1.
+# The function fid at x (and y for pow).
 #must_use
-fn crv_run(fid, mode, x: f64, y: f64): (f64, f64, i64) {
-    if (mode == 1) {
-        if (fid == 0) { var a: f64 = _us_cr_exp_acc(x); return (a, a, 0); }
-        if (fid == 2) { var c: f64 = _us_cr_expm1_acc(x); return (c, c, 0); }
-        if (fid == 3) { var d: f64 = _us_cr_ln_acc(x); return (d, d, 0); }
-        if (fid == 8) { var ta: f64 = _us_cr_atan2_acc(x, y); return (ta, ta, 0); }
-        if (fid == 40) { var th: f64 = _us_cr_tanh_acc(x); return (th, th, 0); }
-        var f: f64 = _us_cr_pow_acc(x, y);
-        return (f, f, 0);
-    }
-    if (fid == 0) { var g: f64 = _us_cr_exp(x); var gf, go = _us_cr_exp_fast(x); return (g, gf, go); }
-    if (fid == 2) { var i: f64 = _us_cr_expm1(x); var if1, io = _us_cr_expm1_fast(x); return (i, if1, io); }
-    if (fid == 3) { var j: f64 = _us_cr_ln(x); var jf, jo = _us_cr_ln_fast(x); return (j, jf, jo); }
-    if (fid == 8) { var o: f64 = _us_cr_atan2(x, y); var of, oo = _us_cr_atan2_fast(x, y); return (o, of, oo); }
-    if (fid == 40) { var t: f64 = _us_cr_tanh(x); var tf, to = _us_cr_tanh_fast(x); return (t, tf, to); }
-    var l: f64 = _us_cr_pow(x, y);
-    var lf, lo = _us_cr_pow_fast(x, y);
-    return (l, lf, lo);
+fn crv_run(fid, x: f64, y: f64): f64 {
+    if (fid == 0) { return ganita_f64_exp_cr(x); }
+    if (fid == 2) { return ganita_f64_expm1_cr(x); }
+    if (fid == 3) { return ganita_f64_ln_cr(x); }
+    if (fid == 8) { return ganita_f64_atan_cr(x); }
+    if (fid == 40) { return ganita_f64_tanh_cr(x); }
+    return ganita_f64_pow_cr(x, y);
 }
 
 # Reads the job, runs every argument, writes the results.
 fn main(): i64 {
     alloc_init();
-    var cap = 8 * (3 + WORDS);
+    var cap = 8 * (2 + WORDS);
     var buf = alloc(cap);
     var got = file_read_all("job.bin", buf, cap);
-    if (got < 24) { return 2; }
+    if (got < 16) { return 2; }
     var fid = load64(buf);
-    var mode = load64(buf + 8);
-    var n = load64(buf + 16);
+    var n = load64(buf + 8);
     var ar = crv_arity(fid);
-    if (got != 8 * (3 + ar * n)) { return 3; }
-    var out = alloc(17 * n + 8);
+    if (got != 8 * (2 + ar * n)) { return 3; }
+    var out = alloc(8 * n + 8);
     var i = 0;
     while (i < n) {
-        var at = buf + 24 + 8 * ar * i;
+        var at = buf + 16 + 8 * ar * i;
         var x: f64 = load64(at);
         var y: f64 = 0.0;
         if (ar == 2) { y = load64(at + 8); }
-        var r, rf, ok = crv_run(fid, mode, x, y);
+        var r: f64 = crv_run(fid, x, y);
         store64(out + 8 * i, r);
-        store64(out + 8 * n + 8 * i, rf);
-        store8(out + 16 * n + i, ok);
         i = i + 1;
     }
-    var w = file_write_all("res.bin", out, 17 * n);
-    if (w != 17 * n) { return 4; }
+    var w = file_write_all("res.bin", out, 8 * n);
+    if (w != 8 * n) { return 4; }
     return 0;
 }
 
@@ -516,7 +404,7 @@ TARGETS = {
     "aarch64": (["--aarch64"], "probe-aarch64", ["qemu-aarch64"]),
 }
 # Diagnostics from vendored lib/ (docs/development/state.md); anything else fails the build.
-KNOWN = ("large static data", "refusing to overwrite stdlib leaf", "warning:lib/")
+KNOWN = ("large static data", "warning:lib/")
 
 
 def build(root, work, wmax, targets):
@@ -534,12 +422,12 @@ def build(root, work, wmax, targets):
             sys.exit(2)
 
 
-def run_probe(work, target, fid, mode, args):
-    """(results, fast results, fast flags) for the arguments (floats, or (x, y) pairs for pow and atan2)."""
+def run_probe(work, target, fid, args):
+    """The function's result bits for the arguments (floats, or (x, y) pairs for pow)."""
     _, out, runner = TARGETS[target]
     n = len(args)
     flat = [bits(v) for a in args for v in (a if isinstance(a, tuple) else (a,))]
-    (work / "job.bin").write_bytes(struct.pack(f"<3Q{len(flat)}Q", fid, mode, n, *flat))
+    (work / "job.bin").write_bytes(struct.pack(f"<2Q{len(flat)}Q", fid, n, *flat))
     res = work / "res.bin"
     for _attempt in range(2):            # wine has been seen to exit 0 without writing the file, once
         if res.exists():
@@ -551,9 +439,7 @@ def run_probe(work, target, fid, mode, args):
         print(r.stdout.decode(errors="replace")[-2000:], r.stderr.decode(errors="replace")[-2000:])
         print(f"cr_verify: probe failed on {target} (exit {r.returncode})")
         sys.exit(2)
-    data = res.read_bytes()
-    words = struct.unpack(f"<{2 * n}Q", data[:16 * n])
-    return list(words[:n]), list(words[n:]), data[16 * n:17 * n]
+    return list(struct.unpack(f"<{n}Q", res.read_bytes()))
 
 
 def same(a, b):
@@ -576,16 +462,14 @@ def _libm(name, arity):
 
 
 def special_checks(work, targets, plan):
-    """The special values of pow, atan2 and tanh: ours, MPFR and glibc. True if ours differs from MPFR anywhere."""
+    """The special values of pow and tanh: ganita, MPFR and glibc. True if ganita differs from MPFR anywhere."""
     failed = False
-    for name, fid, sp, f, ar in (("pow", 5, pow_specials() + HARD_POW if "pow" in plan else [], "pow", 2),
-                                 ("atan2", 8, atan2_specials() if "atan2" in plan else [], "atan2", 2),
-                                 ("tanh", 40, SPECIALS if "tanh" in plan else [], "tanh", 1)):
-        if not sp:
+    for name, fid, sp, ar in (("pow", 5, pow_specials() + HARD_POW, 2), ("tanh", 40, SPECIALS, 1)):
+        if name not in plan:
             continue
-        g = _libm(f, ar)
-        ref = {"pow": mpfr_ref.pow, "atan2": mpfr_ref.atan2, "tanh": mpfr_ref.tanh}[name]
-        got, _, _ = run_probe(work, targets[0], fid, 0, sp)
+        g = _libm(name, ar)
+        ref = {"pow": mpfr_ref.pow, "tanh": mpfr_ref.tanh}[name]
+        got = run_probe(work, targets[0], fid, sp)
         n_om = n_og = n_mg = 0
         for i, a in enumerate(sp):
             m = bits(ref_of(ref, a))
@@ -595,7 +479,7 @@ def special_checks(work, targets, plan):
                 print(f"  special: MPFR and glibc differ at {name}{a!r}: MPFR {m:016x}, glibc {gl:016x}")
             n_om += not same(got[i], m)
             n_og += not same(got[i], gl)
-        print(f"{name} special values: {len(sp)}; ours vs MPFR {n_om} differ, ours vs glibc {n_og}, "
+        print(f"{name} special values: {len(sp)}; ganita vs MPFR {n_om} differ, ganita vs glibc {n_og}, "
               f"MPFR vs glibc {n_mg}")
         failed |= bool(n_om)
     return failed
@@ -612,55 +496,28 @@ def main():
         targets = argv[argv.index("--targets") + 1].split(",")
     only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
     work.mkdir(parents=True, exist_ok=True)
-    tables = _load("mathx_tables")
-    lim = {k: fb(v) for k, v in tables.limits().items()}
-    lim.update({k: fb(v) for k, v in tables.tanh_limits().items()})
 
     funcs = [f for f in FUNCS if only is None or f[1] in only]
-    plan = {}
-    wmax = 0
-    for fid, name, _, _, _ in funcs:
-        xs, acc, spans = gen_args(name, lim)
-        plan[name] = (xs, acc, spans)
-        wmax = max(wmax, ARITY.get(fid, 1) * len(xs))
-    wmax = max(wmax, 2 * 400_000)
+    plan = {name: gen_args(name, LIMITS) for _, name, _, _ in funcs}
+    wmax = max([2 * 400_000] + [ARITY.get(fid, 1) * len(plan[name]) for fid, name, _, _ in funcs])
     build(root, work, wmax, targets)
     print(f"cr_verify: MPFR {mpfr_ref.VERSION}; targets {', '.join(targets)}; probe in {work}")
 
     failed = False
-    for fid, name, full, accname, ref in funcs:
-        xs, acc, spans = plan[name]
+    for fid, name, full, ref in funcs:
+        xs = plan[name]
         t0 = time.time()
         want = [bits(ref_of(ref, a)) for a in xs]
-        want_acc = [bits(ref_of(ref, a)) for a in acc]
         first = None
         for t in targets:
-            got, gotf, flags = run_probe(work, t, fid, 0, xs)
-            got_acc, _, _ = run_probe(work, t, fid, 1, acc)
+            got = run_probe(work, t, fid, xs)
             bad = [i for i in range(len(xs)) if not same(got[i], want[i])]
-            bad_acc = [i for i in range(len(acc)) if not same(got_acc[i], want_acc[i])]
-            bad_fast = [i for i in range(len(xs)) if flags[i] == 1 and gotf[i] != got[i]]
             for i in bad[:5]:
                 print(f"  MISMATCH {full}{xs[i]!r} on {t}: got {got[i]:016x}, want {want[i]:016x}")
-            for i in bad_acc[:5]:
-                print(f"  MISMATCH {accname}{acc[i]!r} on {t}: got {got_acc[i]:016x}, want {want_acc[i]:016x}")
-            for i in bad_fast[:5]:
-                print(f"  FAST/FULL DIFFER {full}_fast{xs[i]!r} on {t}: {gotf[i]:016x} vs {got[i]:016x}")
-            slow = len(xs) - sum(flags)
-            if first is None:
-                first = (got, got_acc, flags)
-                xdiff = 0
-            else:
-                xdiff = sum(1 for a, b in zip(got, first[0]) if a != b) + \
-                    sum(1 for a, b in zip(got_acc, first[1]) if a != b) + \
-                    sum(1 for a, b in zip(flags, first[2]) if a != b)
-            print(f"{name:6} {t:8} {len(xs):9,} args: {len(bad)} mismatches; accurate path forced on "
-                  f"{len(acc):,}: {len(bad_acc)} mismatches; fast path: {len(bad_fast)} differ, fell back "
-                  f"{slow:,} ({slow / len(xs):.2e}); bits or flags differing from {targets[0]}: {xdiff}")
-            failed |= bool(bad or bad_acc or bad_fast or xdiff)
-            if t == targets[0]:
-                rates = [f"{tag} {(b - a) - sum(flags[a:b])}/{b - a}" for tag, a, b in spans]
-                print("         fallbacks by region: " + "; ".join(rates))
+            first = first or got
+            xdiff = sum(1 for a, b in zip(got, first) if a != b)
+            print(f"{name:6} {t:8} {len(xs):9,} args: {len(bad)} mismatches; bits differing from {targets[0]}: {xdiff}")
+            failed |= bool(bad or xdiff)
         print(f"       [{time.time() - t0:.0f} s]")
 
     if "pow" in plan:
@@ -669,10 +526,10 @@ def main():
         x25 = binade_uniform(rng, 200_000, -1074, 1023, signs=(1,)) + \
             [rng.uniform(5.0, 1000.0) for _ in range(100_000)] + \
             [9 * 2.0 ** -430, 2.0 ** -387, 2.0 ** -386, ulps(2.0 ** -387, -1), 4.0, 2.0 ** 409.6, 2.0 ** 410]
-        c25, _, _ = run_probe(work, targets[0], 5, 0, [(x, 2.5) for x in x25])
+        c25 = run_probe(work, targets[0], 5, [(x, 2.5) for x in x25])
         w25 = [bits(mpfr_ref.pow(x, 2.5)) for x in x25]
         cr_bad = sum(1 for i in range(len(x25)) if not same(c25[i], w25[i]))
-        print(f"x^2.5 on {len(x25):,} arguments: _us_cr_pow(x, 2.5) vs MPFR {cr_bad} mismatches")
+        print(f"x^2.5 on {len(x25):,} arguments: ganita_f64_pow_cr(x, 2.5) vs MPFR {cr_bad} mismatches")
         failed |= bool(cr_bad)
     failed |= special_checks(work, targets, plan)
     print("cr_verify: " + ("FAILED" if failed else "all results correctly rounded, identical on every target"))

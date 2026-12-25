@@ -320,7 +320,7 @@ fn us_adiabatic_temp_from_pressure(t1: f64, p1: f64, p2: f64, gamma: f64): Resul
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_adiabatic_temp_from_pressure", "gamma", gamma));
     }
     var e: f64 = (gamma - 1.0) / gamma;
-    var pw: f64 = _us_cr_pow(p2 / p1, e);
+    var pw: f64 = ganita_f64_pow_cr(p2 / p1, e);
     var t2: f64 = t1 * pw;
     return Ok(t2);
 }
@@ -373,7 +373,7 @@ fn us_otto_cycle(t1: f64, p1: f64, compression_ratio: f64, heat_in: f64, gamma: 
     var n: f64 = moles;
     var v1: f64 = n * US_GAS_CONSTANT * t1 / p1;
     var v2: f64 = v1 / rr;
-    var pr: f64 = _us_cr_pow(rr, gamma - 1.0);
+    var pr: f64 = ganita_f64_pow_cr(rr, gamma - 1.0);
     var t2: f64 = t1 * pr;
     var p2: f64 = n * US_GAS_CONSTANT * t2 / v2;
     var v3: f64 = v2;
@@ -381,7 +381,7 @@ fn us_otto_cycle(t1: f64, p1: f64, compression_ratio: f64, heat_in: f64, gamma: 
     var t3: f64 = t2 + q_in / (n * cv);
     var p3: f64 = n * US_GAS_CONSTANT * t3 / v3;
     var v4: f64 = v1;
-    var pr4: f64 = _us_cr_pow(1.0 / rr, gamma - 1.0);
+    var pr4: f64 = ganita_f64_pow_cr(1.0 / rr, gamma - 1.0);
     var t4: f64 = t3 * pr4;
     var p4: f64 = n * US_GAS_CONSTANT * t4 / v4;
     var q_out: f64 = n * cv * (t4 - t1);
@@ -389,7 +389,7 @@ fn us_otto_cycle(t1: f64, p1: f64, compression_ratio: f64, heat_in: f64, gamma: 
     var eff: f64 = w / q_in;
     var s1: f64 = 0.0;
     var s2: f64 = s1;
-    var lt: f64 = _us_cr_ln(t3 / t2);
+    var lt: f64 = ganita_f64_ln_cr(t3 / t2);
     var s3: f64 = s2 + n * cv * lt;
     var s4: f64 = s3;
     var st = _us_cycle_begin(r, US_CYCLE_OTTO, US_PROCESS_ISENTROPIC, US_PROCESS_ISOCHORIC, US_PROCESS_ISENTROPIC,
@@ -451,14 +451,14 @@ fn us_diesel_cycle(t1: f64, p1: f64, compression_ratio: f64, cutoff_ratio: f64, 
     var n: f64 = moles;
     var v1: f64 = n * US_GAS_CONSTANT * t1 / p1;
     var v2: f64 = v1 / rr;
-    var pr: f64 = _us_cr_pow(rr, gamma - 1.0);
+    var pr: f64 = ganita_f64_pow_cr(rr, gamma - 1.0);
     var t2: f64 = t1 * pr;
     var p2: f64 = n * US_GAS_CONSTANT * t2 / v2;
     var p3: f64 = p2;
     var v3: f64 = v2 * rc;
     var t3: f64 = t2 * rc;
     var v4: f64 = v1;
-    var pr4: f64 = _us_cr_pow(v3 / v4, gamma - 1.0);
+    var pr4: f64 = ganita_f64_pow_cr(v3 / v4, gamma - 1.0);
     var t4: f64 = t3 * pr4;
     var p4: f64 = n * US_GAS_CONSTANT * t4 / v4;
     var q_in: f64 = n * cp * (t3 - t2);
@@ -467,7 +467,7 @@ fn us_diesel_cycle(t1: f64, p1: f64, compression_ratio: f64, cutoff_ratio: f64, 
     var eff: f64 = w / q_in;
     var s1: f64 = 0.0;
     var s2: f64 = s1;
-    var lt: f64 = _us_cr_ln(t3 / t2);
+    var lt: f64 = ganita_f64_ln_cr(t3 / t2);
     var s3: f64 = s2 + n * cp * lt;
     var s4: f64 = s3;
     var st = _us_cycle_begin(r, US_CYCLE_DIESEL, US_PROCESS_ISENTROPIC, US_PROCESS_ISOBARIC, US_PROCESS_ISENTROPIC,
@@ -523,7 +523,7 @@ fn us_brayton_cycle(t1: f64, p1: f64, pressure_ratio: f64, t3: f64, gamma: f64, 
     var e: f64 = (gamma - 1.0) / gamma;
     var v1: f64 = n * US_GAS_CONSTANT * t1 / p1;
     var p2: f64 = p1 * rp;
-    var pr: f64 = _us_cr_pow(rp, e);
+    var pr: f64 = ganita_f64_pow_cr(rp, e);
     var t2: f64 = t1 * pr;
     var v2: f64 = n * US_GAS_CONSTANT * t2 / p2;
     if (_us_finite_gt(t3, t2) == 0) {
@@ -533,7 +533,7 @@ fn us_brayton_cycle(t1: f64, p1: f64, pressure_ratio: f64, t3: f64, gamma: f64, 
     var p3: f64 = p2;
     var v3: f64 = n * US_GAS_CONSTANT * t3 / p3;
     var p4: f64 = p1;
-    var pr4: f64 = _us_cr_pow(1.0 / rp, e);
+    var pr4: f64 = ganita_f64_pow_cr(1.0 / rp, e);
     var t4: f64 = t3 * pr4;
     var v4: f64 = n * US_GAS_CONSTANT * t4 / p4;
     var q_in: f64 = n * cp * (t3 - t2);
@@ -545,7 +545,7 @@ fn us_brayton_cycle(t1: f64, p1: f64, pressure_ratio: f64, t3: f64, gamma: f64, 
     var bwr: f64 = w_c / w_t;
     var s1: f64 = 0.0;
     var s2: f64 = s1;
-    var lt: f64 = _us_cr_ln(t3 / t2);
+    var lt: f64 = ganita_f64_ln_cr(t3 / t2);
     var s3: f64 = s2 + n * cp * lt;
     var s4: f64 = s3;
     var st = _us_cycle_begin(r, US_CYCLE_BRAYTON, US_PROCESS_ISENTROPIC, US_PROCESS_ISOBARIC, US_PROCESS_ISENTROPIC,
@@ -888,7 +888,7 @@ fn us_cycle_ts_diagram(r: *UsCycleResult, points_per_process, out, cap): Result 
             var sv: f64 = sa + frac * (sb - sa);
             var t: f64 = ta + frac * (tb - ta);
             if (log_t == 1) {
-                var pw: f64 = _us_cr_pow(tb / ta, frac);
+                var pw: f64 = ganita_f64_pow_cr(tb / ta, frac);
                 t = ta * pw;
             }
             store64(o + (16 * k), sv);
@@ -930,7 +930,7 @@ fn us_cycle_pv_diagram(r: *UsCycleResult, points_per_process, out, cap): Result 
         var pos_v = _us_finite_gt(va, 0.0) & _us_finite_gt(vb, 0.0);
         var positive = pos_v & _us_finite_gt(pa, 0.0) & _us_finite_gt(pb, 0.0);
         var ln_v: f64 = 0.0;
-        if (positive == 1) { ln_v = _us_cr_ln(va / vb); }
+        if (positive == 1) { ln_v = ganita_f64_ln_cr(va / vb); }
         var pk = us_cycle_process(r, i);
         # 1 isentropic (polytropic), 2 isochoric, 3 isobaric, 4 isothermal, 0 a straight line.
         var path = 0;
@@ -938,7 +938,7 @@ fn us_cycle_pv_diagram(r: *UsCycleResult, points_per_process, out, cap): Result 
         var alv: f64 = f64_abs(ln_v);
         if (pk == US_PROCESS_ISENTROPIC && alv > 0.000000000001) {
             path = 1;
-            var lp: f64 = _us_cr_ln(pb / pa);
+            var lp: f64 = ganita_f64_ln_cr(pb / pa);
             kexp = lp / ln_v;
         }
         if (pk == US_PROCESS_ISOCHORIC) { path = 2; }
@@ -951,7 +951,7 @@ fn us_cycle_pv_diagram(r: *UsCycleResult, points_per_process, out, cap): Result 
             var v: f64 = va + frac * (vb - va);
             var p: f64 = pa + frac * (pb - pa);
             if (path == 1) {
-                var pw: f64 = _us_cr_pow(va / v, kexp);
+                var pw: f64 = ganita_f64_pow_cr(va / v, kexp);
                 p = pa * pw;
             }
             if (path == 2) { v = va; }

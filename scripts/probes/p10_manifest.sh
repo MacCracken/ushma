@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Probe 10 (port plan §4 step 9.10): the manifest, measured in a scratch copy so nothing tracked changes.
-# 1. sakshi twice: `cyrius deps` with hisab 3.4.1's [deps.sakshi] package beside the sakshi stdlib leaf (log, sandhi),
-#    and the byte identity of the two copies at the pin.
+# 1. sakshi once: until hisab 3.4.2 its [deps.sakshi] package came beside the sakshi stdlib leaf (log, sandhi) and every
+#    resolve warned; `cyrius deps` must name neither now, and the vendored copy must be the pin's.
 # 2. [lib] and [lib.ai]: the real src/ modules plus a stand-in that reaches every production dependency
 #    (p10_manifest/core.cyr) and the sandhi client (p10_manifest/ai.cyr); `cyrius distlib --all`, the .deps
 #    sidecars, the requires blocks and `distlib --check`.
@@ -20,8 +20,11 @@ mkdir -p "$S"
 cp -r "$here/cyrius.cyml" "$here/cyrius.lock" "$here/VERSION" "$here/src" "$here/lib" "$S/"
 cp "$here/scripts/probes/p10_manifest/core.cyr" "$S/src/p10_core.cyr"
 cp "$here/scripts/probes/p10_manifest/ai.cyr" "$S/src/p10_ai.cyr"
-core='"src/constants.cyr", "src/constants_private.cyr", "src/mathx_data.cyr", "src/mathx.cyr", "src/material_data.cyr",
-    "src/state_data.cyr", "src/phase_data.cyr", "src/chem_data.cyr", "src/steam_data.cyr", "src/p10_core.cyr"'
+core='"src/constants.cyr", "src/constants_private.cyr", "src/material_data.cyr", "src/state_data.cyr",
+    "src/phase_data.cyr", "src/chem_data.cyr", "src/steam_data.cyr", "src/p10_core.cyr"'
+# The probe's own [lib] sections in place of the manifest's.
+sed -i '/^\[lib\]/,/^\[test\]/{/^\[test\]/!d}' "$S/cyrius.cyml"
+pin=$(sed -n 's/^cyrius = "\(.*\)"$/\1/p' "$S/cyrius.cyml")
 cat >> "$S/cyrius.cyml" <<EOF
 
 [lib]
@@ -38,10 +41,10 @@ EOF
 
 say() { printf '\n=== %s\n' "$*"; }
 
-say "1. cyrius deps (sakshi: hisab's package and the stdlib leaf)"
+say "1. cyrius deps (sakshi, hisab, diagnostics)"
 (cd "$S" && cyrius deps 2>&1 | grep -v '^\s*$' | grep -i -E 'sakshi|warn|error|refus|hisab' | sort -u)
 say "sakshi copies (sha256)"
-sha256sum "$S/lib/sakshi.cyr" "$HOME/.cyrius/versions/6.7.18/lib/sakshi.cyr" "$HOME/.cyrius/deps/sakshi/2.5.10/dist/sakshi.cyr" 2>&1 \
+sha256sum "$S/lib/sakshi.cyr" "$HOME/.cyrius/versions/$pin/lib/sakshi.cyr" 2>&1 \
     | sed "s|$HOME|~|"
 
 say "2. cyrius distlib --all"
@@ -71,7 +74,7 @@ consumer() {
 name = "$1"
 version = "0.0.1"
 language = "cyrius"
-cyrius = "6.7.18"
+cyrius = "$pin"
 
 [build]
 entry = "src/main.cyr"
@@ -97,7 +100,7 @@ EOF
         log=$(cd "$c" && cyrius build $flag $4 src/main.cyr "build/$1-$t$ext" 2>&1)
         local rc=$?
         printf '%-8s build rc %d: %s\n' "$t" "$rc" "$(printf '%s\n' "$log" | grep -E '^OK|error|undefined|warning' \
-            | grep -v -E 'large static data|refusing to overwrite stdlib leaf|^warning:lib/' | tr '\n' ' ')"
+            | grep -v -E 'large static data|^warning:lib/' | tr '\n' ' ')"
         [ $rc -ne 0 ] && continue
         local run
         case $t in

@@ -37,9 +37,6 @@ struct UsSubstance {
     molar_mass: f64;
 }
 
-# Rust's f64::EPSILON, 2^-52 (written positionally).
-var _US_EPSILON: f64 = 0.0000000000000002220446049250313;
-
 # --- Phases ---
 
 # The Rust name of phase `ph` ("Solid", "Liquid", "Gas", "SupercriticalFluid"), or 0 when `ph` is no phase.
@@ -136,10 +133,10 @@ fn us_substance_sublimes_at_atmospheric(s: *UsSubstance): i64 {
 fn _us_log_interp_inv_t(t: f64, t1: f64, p1: f64, t2: f64, p2: f64): f64 {
     var span: f64 = 1.0 / t2 - 1.0 / t1;
     var as: f64 = f64_abs(span);
-    if (as < _US_EPSILON) { return p1; }
+    if (as < F64_EPSILON) { return p1; }
     var frac: f64 = (1.0 / t - 1.0 / t1) / span;
-    var lr: f64 = _us_cr_ln(p2 / p1);
-    var e: f64 = _us_cr_exp(frac * lr);
+    var lr: f64 = ganita_f64_ln_cr(p2 / p1);
+    var e: f64 = ganita_f64_exp_cr(frac * lr);
     var p: f64 = p1 * e;
     return p;
 }
@@ -206,7 +203,7 @@ fn us_substance_latent_heat_sublimation(s: *UsSubstance): f64 {
     var mm: f64 = s.molar_mass;
     var d_inv_t: f64 = 1.0 / t1 - 1.0 / t2;
     if (us_substance_sublimes_at_atmospheric(s) == 1 && t1 < t2 && _us_finite_gt(d_inv_t, 0.0) == 1 && mm > 0.0) {
-        var lr: f64 = _us_cr_ln(p2 / US_ATM);
+        var lr: f64 = ganita_f64_ln_cr(p2 / US_ATM);
         var l: f64 = US_GAS_CONSTANT * lr / d_inv_t / mm;
         return l;
     }
@@ -481,9 +478,9 @@ fn us_clausius_clapeyron_pressure(p_ref: f64, t_ref: f64, t_target: f64, latent_
     }
     var lr: f64 = latent_heat_molar / US_GAS_CONSTANT;
     var exponent: f64 = (0.0 - lr) * (1.0 / t_target - 1.0 / t_ref);
-    var e: f64 = _us_cr_exp(exponent);
+    var e: f64 = ganita_f64_exp_cr(exponent);
     var p: f64 = p_ref * e;
-    if (_us_is_finite(p) == 0) {
+    if (f64_is_finite(p) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_clausius_clapeyron_pressure", "exponent", exponent));
     }
     return Ok(p);

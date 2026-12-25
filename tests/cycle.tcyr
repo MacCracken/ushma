@@ -7,9 +7,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -152,7 +149,7 @@ fn test_otto() {
     var t, v = us_otto_cycle(300.0, 101325.0, 8.0, 50000.0, 1.4, 1.0, &r);
     assert_eq(is_ok(t), 1, "r = 8 is Ok");
     var e8: f64 = r.efficiency;
-    var p: f64 = _us_cr_pow(8.0, 0.4);
+    var p: f64 = ganita_f64_pow_cr(8.0, 0.4);
     var want: f64 = 1.0 - 1.0 / p;
     var d: f64 = absdiff(e8, want);
     assert(d < 0.000001, "eta = 1 - 1/r^(gamma-1)");
@@ -212,8 +209,8 @@ fn test_diesel() {
     var t, v = us_diesel_cycle(300.0, 101325.0, 20.0, 2.0, 1.4, 1.0, &r);
     assert_eq(is_ok(t), 1, "r = 20, rc = 2 is Ok");
     var eta: f64 = r.efficiency;
-    var rcg: f64 = _us_cr_pow(2.0, 1.4);
-    var rg: f64 = _us_cr_pow(20.0, 0.4);
+    var rcg: f64 = ganita_f64_pow_cr(2.0, 1.4);
+    var rg: f64 = ganita_f64_pow_cr(20.0, 0.4);
     var want: f64 = 1.0 - (rcg - 1.0) / (1.4 * (2.0 - 1.0) * rg);
     var d: f64 = absdiff(eta, want);
     assert(d < 0.000001, "eta = 1 - (rc^g - 1)/(g (rc - 1) r^(g-1))");
@@ -246,7 +243,7 @@ fn test_brayton() {
     assert_eq(is_ok(t), 1, "rp = 10 is Ok");
     var eta: f64 = r.efficiency;
     var e: f64 = 0.4 / 1.4;
-    var p: f64 = _us_cr_pow(10.0, e);
+    var p: f64 = ganita_f64_pow_cr(10.0, e);
     var want: f64 = 1.0 - 1.0 / p;
     var d: f64 = absdiff(eta, want);
     assert(d < 0.000001, "eta = 1 - 1/rp^((g-1)/g)");
@@ -585,7 +582,7 @@ fn test_diagrams() {
     while (k < 5) {
         var xk: f64 = px(buf, k);
         var yk: f64 = py(buf, k);
-        var pw: f64 = _us_cr_pow(av / xk, 1.4);
+        var pw: f64 = ganita_f64_pow_cr(av / xk, 1.4);
         var want: f64 = a1 * pw;
         var dr: f64 = absdiff(yk / want, 1.0);
         if (dr >= 0.000000001) { gam = 0; }

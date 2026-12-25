@@ -3,19 +3,12 @@
 # - every document (serde_json's own text for a value, and malformed, duplicate, unknown-field, missing-field, number,
 #   string and shape variants of one per type) through bayan_json_v_parse_buf: accepted or refused against serde's
 #   verdicts, and the tree flattened to the oracle's token stream (keys, decoded strings, float bits, integers);
-# - impetus's src/fmtf.cyr (copied to build/p11/ by scripts/probes/p11_json.sh) against serde_json's f64 text and
+# - the stdlib's printers (lib/float_text.cyr) against serde_json's f64 text and
 #   Rust's Display, bayan's own printer against serde_json's text, and bayan_f64_parse on serde_json's text;
 # - #derive(Serialize) on StatePoint, ThermalMaterial and Phase: the text it writes, and what it decodes from each
 #   variant document against serde_json's verdict and value (P7's alternative).
 #
 #   OUT=build/p11 bash scripts/probes/p11_json.sh
-
-# fmtf.cyr calls impetus's one-line bit cast from its mathx.cyr (an untyped parameter, an i64 return); M1 vendors it
-# with fmtf under ushma's name.
-#must_use
-fn _im_bits(x): i64 { return x; }
-
-include "build/p11/fmtf.cyr"
 
 var _p_buf = 0;
 var _p_len = 0;
@@ -463,12 +456,12 @@ fn p_floats(): i64 {
         n = n + 1;
         var x: f64 = p_f(bits);
         p_sb_reset(sb);
-        im_fmt_f64_json(sb, x);
+        fmt_float_serde(sb, x);
         if (p_sb_eq(sb, _p_buf + jp, jn) == 0) {
             json_ne = json_ne + 1;
             if (shown < 10) {
                 shown = shown + 1;
-                print("  fmtf json: ", 13);
+                print("  serde form: ", 14);
                 p_sb_print(sb);
                 print(" serde ", 7);
                 p_out(_p_buf + jp, jn);
@@ -476,12 +469,12 @@ fn p_floats(): i64 {
             }
         }
         p_sb_reset(sb);
-        im_fmt_f64_display(sb, x);
+        fmt_float_display(sb, x);
         if (p_sb_eq(sb, _p_buf + dp, dn) == 0) {
             disp_ne = disp_ne + 1;
             if (shown < 10) {
                 shown = shown + 1;
-                print("  fmtf display: ", 16);
+                print("  display form: ", 16);
                 p_sb_print(sb);
                 print(" rust ", 6);
                 p_out(_p_buf + dp, dn);
@@ -516,8 +509,8 @@ fn p_floats(): i64 {
         }
     }
     p_say("doubles ", n);
-    p_say("fmtf json form != serde_json ", json_ne);
-    p_say("fmtf display form != Rust Display ", disp_ne);
+    p_say("fmt_float_serde != serde_json ", json_ne);
+    p_say("fmt_float_display != Rust Display ", disp_ne);
     p_say("bayan_f64_to_json != serde_json ", bayan_ne);
     p_say("  of which longer (more digits) than serde_json's ", bayan_len_ne);
     p_say("serde_json texts parsed ", parsed);

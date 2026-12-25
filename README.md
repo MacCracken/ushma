@@ -23,7 +23,7 @@ Coming from the Rust crate? Read the [migration guide](docs/guides/migration-2.0
 # cyrius.cyml
 [deps.ushma]
 git = "https://github.com/MacCracken/ushma.git"
-tag = "2.0.0"
+tag = "2.1.0"
 modules = ["dist/ushma.cyr"]
 ```
 
@@ -78,14 +78,18 @@ A consumer includes exactly one bundle. Each Rust cargo feature maps onto one of
 
 ```
 ushma
-  ├── Cyrius stdlib: math, ganita (LU factorization), sakshi + log, bayan (JSON),
-  │                  sandhi (HTTP client, [lib.ai] only), io, result, vec, alloc
-  └── hisab 3.4.1 (interpolation, Simpson integration)
+  ├── Cyrius stdlib: math, ganita (correctly rounded functions, LU factorization), sakshi + log,
+  │                  bayan and float_text (JSON), sandhi (HTTP client, [lib.ai] only), io, result, vec, alloc
+  └── hisab 3.6.0 (interpolation, Simpson integration)
 
 Consumers:
-  kiran   ──→ ushma (thermal simulation in game worlds)
-  joshua  ──→ ushma (heat engines, thermal experiments, climate models)
-  soorat  ──→ ushma (thermal visualization)
+  kiran      ──→ ushma (thermal simulation in game worlds)
+  joshua     ──→ ushma (heat engines, thermal experiments, climate models)
+  soorat     ──→ ushma (thermal visualization)
+  badal      ──→ ushma (weather and atmosphere)
+  dravya     ──→ ushma (materials: thermal strain and stress)
+  tara       ──→ ushma (stellar physics)
+  vanaspati  ──→ ushma (plant heat balance)
 ```
 
 ## Building

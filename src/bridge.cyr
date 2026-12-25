@@ -4,7 +4,7 @@
 #
 # None of them fails. An input outside a function's domain gives that function's fallback, which its comment states:
 # most fall back to 0, a clamp clamps, and the rest let a NaN through as Rust 1.4.0 does. Each computes in the order
-# Rust writes, its unary minus a sign flip (_us_neg), its max and clamp Rust's (_us_max ignores a NaN operand), its
+# Rust writes, its unary minus a sign flip (_us_neg), its max and clamp Rust's (f64_max ignores a NaN operand), its
 # T⁴ the two squarings Rust's powi(4) makes: class B. Its ln, pow and atan are correctly rounded (ADR 0004): class C.
 # The exponents are the doubles Rust wrote (ADR 0002 row 9). Rust instruments none of them.
 
@@ -39,7 +39,7 @@ fn us_joule_heating_to_temperature_rate(power_w: f64, mass_kg: f64, specific_hea
 #must_use
 #pure
 fn us_em_absorption_to_heat_source(absorption_w_m3: f64): f64 {
-    var r: f64 = _us_max(absorption_w_m3, 0.0);
+    var r: f64 = f64_max(absorption_w_m3, 0.0);
     return r;
 }
 
@@ -63,12 +63,12 @@ fn us_reaction_heat_rate(enthalpy_j_per_mol: f64, molar_rate_mol_per_s: f64): f6
 #pure
 fn us_equilibrium_temperature(gibbs_energy_j_per_mol: f64, equilibrium_constant: f64): f64 {
     if (equilibrium_constant <= 0.0) { return 0.0; }
-    var ln_k: f64 = _us_cr_ln(equilibrium_constant);
+    var ln_k: f64 = ganita_f64_ln_cr(equilibrium_constant);
     var al: f64 = f64_abs(ln_k);
     if (al < _US_BRIDGE_LN_K_MIN) { return 0.0; }
     var ng: f64 = _us_neg(gibbs_energy_j_per_mol);
     var t: f64 = ng / (_US_BRIDGE_R * ln_k);
-    var r: f64 = _us_max(t, 0.0);
+    var r: f64 = f64_max(t, 0.0);
     return r;
 }
 
@@ -102,7 +102,7 @@ fn us_thermal_gradient_to_stress(gradient_k_per_m: f64, youngs_modulus_pa: f64, 
 #pure
 fn us_altitude_to_temperature(surface_temperature_k: f64, altitude_m: f64, lapse_rate_k_per_m: f64): f64 {
     var t: f64 = surface_temperature_k - lapse_rate_k_per_m * altitude_m;
-    var r: f64 = _us_max(t, 0.0);
+    var r: f64 = f64_max(t, 0.0);
     return r;
 }
 
@@ -116,11 +116,11 @@ fn us_humidity_to_wet_bulb(dry_bulb_k: f64, relative_humidity_fraction: f64): f6
     var t_c: f64 = dry_bulb_k - 273.15;
     var rh: f64 = _us_clamp(relative_humidity_fraction * 100.0, 0.0, 100.0);
     var sq: f64 = f64_sqrt(rh + 8.313659);
-    var a1: f64 = _us_cr_atan2(0.151977 * sq, 1.0);
-    var a2: f64 = _us_cr_atan2(t_c + rh, 1.0);
-    var a3: f64 = _us_cr_atan2(rh - 1.676331, 1.0);
-    var p: f64 = _us_cr_pow(rh, 1.5);
-    var a4: f64 = _us_cr_atan2(0.023101 * rh, 1.0);
+    var a1: f64 = ganita_f64_atan_cr(0.151977 * sq);
+    var a2: f64 = ganita_f64_atan_cr(t_c + rh);
+    var a3: f64 = ganita_f64_atan_cr(rh - 1.676331);
+    var p: f64 = ganita_f64_pow_cr(rh, 1.5);
+    var a4: f64 = ganita_f64_atan_cr(0.023101 * rh);
     var tw_c: f64 = t_c * a1 + a2 - a3 + 0.00391838 * p * a4 - 4.686035;
     var tw: f64 = tw_c + 273.15;
     if (tw > dry_bulb_k) { return dry_bulb_k; }
@@ -143,12 +143,12 @@ fn us_velocity_to_convection_coefficient(velocity_ms: f64, fluid_density_kg_m3: 
     if (_us_finite_gt(fluid_conductivity_w_per_m_k, 0.0) == 0) { return 0.0; }
     if (_us_finite_gt(fluid_density_kg_m3, 0.0) == 0) { return 0.0; }
     if (_us_finite_gt(specific_heat_j_per_kg_k, 0.0) == 0) { return 0.0; }
-    if (_us_is_finite(velocity_ms) == 0) { return 0.0; }
+    if (f64_is_finite(velocity_ms) == 0) { return 0.0; }
     var av: f64 = f64_abs(velocity_ms);
     var re: f64 = fluid_density_kg_m3 * av * characteristic_length_m / fluid_viscosity_pa_s;
     var pr: f64 = specific_heat_j_per_kg_k * fluid_viscosity_pa_s / fluid_conductivity_w_per_m_k;
-    var pre: f64 = _us_cr_pow(re, 0.8);
-    var ppr: f64 = _us_cr_pow(pr, 0.4);
+    var pre: f64 = ganita_f64_pow_cr(re, 0.8);
+    var ppr: f64 = ganita_f64_pow_cr(pr, 0.4);
     var nu: f64 = 0.023 * pre * ppr;
     var h: f64 = nu * fluid_conductivity_w_per_m_k / characteristic_length_m;
     return h;
@@ -177,7 +177,7 @@ fn us_muscle_work_to_heat(mechanical_power_w: f64, efficiency: f64): f64 {
     var ap: f64 = f64_abs(mechanical_power_w);
     if (efficiency > 0.0 && efficiency <= 1.0) {
         var h: f64 = ap / efficiency - ap;
-        var r: f64 = _us_max(h, 0.0);
+        var r: f64 = f64_max(h, 0.0);
         return r;
     }
     var d: f64 = ap * 3.0;
@@ -191,7 +191,7 @@ fn us_muscle_work_to_heat(mechanical_power_w: f64, efficiency: f64): f64 {
 fn us_basal_metabolic_rate(mass_kg: f64): f64 {
     if (mass_kg != mass_kg) { return 0.0; }
     if (mass_kg <= 0.0) { return 0.0; }
-    var p: f64 = _us_cr_pow(mass_kg, 0.75);
+    var p: f64 = ganita_f64_pow_cr(mass_kg, 0.75);
     var b: f64 = _US_BRIDGE_KLEIBER_W * p;
     return b;
 }
@@ -203,8 +203,8 @@ fn us_basal_metabolic_rate(mass_kg: f64): f64 {
 fn us_body_surface_area(mass_kg: f64, height_m: f64): f64 {
     if (mass_kg <= 0.0 || height_m <= 0.0) { return 0.0; }
     var height_cm: f64 = height_m * 100.0;
-    var pm: f64 = _us_cr_pow(mass_kg, 0.425);
-    var ph: f64 = _us_cr_pow(height_cm, 0.725);
+    var pm: f64 = ganita_f64_pow_cr(mass_kg, 0.425);
+    var ph: f64 = ganita_f64_pow_cr(height_cm, 0.725);
     var a: f64 = 0.007184 * pm * ph;
     return a;
 }
@@ -240,7 +240,7 @@ fn us_muscle_activation_heat(activation: f64, max_force_n: f64): f64 {
 #must_use
 #pure
 fn us_evaporative_cooling(sweat_rate_kg_per_s: f64): f64 {
-    var m: f64 = _us_max(sweat_rate_kg_per_s, 0.0);
+    var m: f64 = f64_max(sweat_rate_kg_per_s, 0.0);
     var q: f64 = m * _US_BRIDGE_LATENT_HEAT_SWEAT;
     return q;
 }

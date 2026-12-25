@@ -110,7 +110,8 @@ fn us_daimon_config_from_json_a(a, buf, n, out: *UsDaimonConfig): Result {
     if (form == 0) { return Err(_us_fail(US_ERR_DESERIALIZE, "us_daimon_config_from_json")); }
     var ev = _us_jr_at(v, form, 0, "endpoint");
     var kv = _us_jr_at(v, form, 1, "api_key");
-    if (ev == 0 || bayan_json_v_tag(ev) != JTAG_STR) {
+    # An absent key is none, but a repeated one refuses the document: _us_jr_at answers 0 for both.
+    if (ev == 0 || bayan_json_v_tag(ev) != JTAG_STR || bayan_json_v_obj_count_by_cstr(v, "api_key") > 1) {
         return Err(_us_fail(US_ERR_DESERIALIZE, "us_daimon_config_from_json"));
     }
     var has_key = 0;
@@ -171,12 +172,10 @@ fn us_hoosh_config_from_json(buf, n, out: *UsHooshConfig): Result {
     return us_hoosh_config_from_json_a(default_alloc(), buf, n, out);
 }
 
-# String node `v` copied onto allocator `a` into the two words at `w` (pointer, length): 0, US_ERR_DESERIALIZE for
-# invalid UTF-8, or US_ERR_OUT_OF_MEMORY for a refused copy.
+# String node `v` copied onto allocator `a` into the two words at `w` (pointer, length): 0, or US_ERR_OUT_OF_MEMORY for
+# a refused copy.
 fn _us_ai_str_in(a, v, w): i64 {
     if (_us_jr_str(a, v, w, w + 8) == 1) { return 0; }
-    var s = bayan_json_v_str(v);
-    if (_us_utf8_valid(str_data(s), str_len(s)) == 0) { return US_ERR_DESERIALIZE; }
     return US_ERR_OUT_OF_MEMORY;
 }
 
@@ -244,7 +243,7 @@ fn _us_ai_answer(a, status, body, n): Result {
     if (v == 0 || bayan_json_v_tag(v) != JTAG_OBJ) {
         return Err(_us_fail_i(US_ERR_INVALID_PARAMETER, fname, "body bytes", n));
     }
-    var id = bayan_json_v_obj_get_by_cstr(v, "id");
+    var id = _us_jr_at(v, 1, 0, "id");
     if (id == 0 || bayan_json_v_tag(id) != JTAG_INT) {
         return Err(_us_fail_i(US_ERR_INVALID_PARAMETER, fname, "id", 0 - 1));
     }

@@ -2,15 +2,12 @@
 #
 # Rust 1.4.0's 7 ai.rs tests, one for one. Then the port's own: daimon's answers read without a network, and the
 # registration end to end against the loopback stub (tests/daimon_stub.cyr): an id, the span carrying the endpoint
-# and never the key, a silent server bounded by read_ms (ADR 0002 row 7), a refused connection, the bytes a request
-# cannot carry, and a refused allocation. The golden corpus (tests/golden/ai.tsv) checks every request byte and
-# outcome against 1.4.0's.
+# and never the key, a silent server bounded by either timeout (ADR 0002 row 7), a refused connection, the bytes a
+# request cannot carry, and a refused allocation. The golden corpus (tests/golden/ai.tsv) checks every request byte
+# and outcome against 1.4.0's.
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -113,6 +110,12 @@ fn test_roundtrip() {
     var e1, f1 = us_daimon_config_from_json(bad, strlen(bad), &b);
     errc(e1, f1, US_ERR_DESERIALIZE, "a numeric api_key refused");
     assert(b.endpoint_len == 1 && b.api_key == 0, "the config unchanged");
+    var twice = "{\"endpoint\":\"x\",\"api_key\":\"a\",\"api_key\":\"b\"}";
+    var e2, f2 = us_daimon_config_from_json(twice, strlen(twice), &b);
+    errc(e2, f2, US_ERR_DESERIALIZE, "an api_key given twice refused, not read as none");
+    var nulls = "{\"endpoint\":\"x\",\"api_key\":null,\"api_key\":null}";
+    var e3, f3 = us_daimon_config_from_json(nulls, strlen(nulls), &b);
+    errc(e3, f3, US_ERR_DESERIALIZE, "two nulls too");
 }
 
 # The config's text redacts its key, and so does a client's config.
@@ -159,6 +162,8 @@ fn test_answers() {
     errc(e6, f6, US_ERR_INVALID_PARAMETER, "a string id refused");
     var e7, f7 = _us_ai_answer(a, 201, "{\"id\":7} x", 10);
     errc(e7, f7, US_ERR_INVALID_PARAMETER, "trailing bytes refused");
+    var e8, f8 = _us_ai_answer(a, 201, "{\"id\":7,\"id\":8}", 15);
+    errc(e8, f8, US_ERR_INVALID_PARAMETER, "two ids refused");
 }
 
 # Registers against the stub answering `status` and `body` at /v1/agents, with key `key`: the Result's two words into
@@ -209,7 +214,22 @@ fn test_register() {
     assert_eq(has(_ds_captured(), _ds_captured_len(), "Authorization"), 0, "no key, no Authorization header");
 }
 
-# A silent server is bounded by read_ms (row 7: total_ms alone would wait for ever), and nothing is sent where a
+# A registration through *cl with these two timeouts against a server that never answers: a timeout error, well before
+# the stub gives up.
+fn silent(cl: *UsDaimonClient, total_ms, read_ms, name) {
+    cl.total_ms = total_ms;
+    cl.read_ms = read_ms;
+    var th = _ds_serve(0, "", 0, "/v1/agents", 10);
+    var t0 = clock_now_ms();
+    var t1, v1 = us_daimon_client_register_agent(cl);
+    var dt = clock_now_ms() - t0;
+    _ds_finish(th);
+    errc(t1, v1, US_ERR_INVALID_PARAMETER, name);
+    assert(dt >= 300 && dt < 10000, name);
+    return 0;
+}
+
+# A silent server is bounded by total_ms and by read_ms, each on its own (row 7), and nothing is sent where a
 # request cannot be made.
 fn test_failures() {
     test_group("failures");
@@ -222,15 +242,9 @@ fn test_failures() {
     cfg(&c, url, "k");
     var cl: UsDaimonClient;
     var tc, vc = us_daimon_client_new(&cl, &c);
-    cl.total_ms = 400;
-    cl.read_ms = 400;
-    var th = _ds_serve(0, "", 0, "/v1/agents", 10);
-    var t0 = clock_now_ms();
-    var t1, v1 = us_daimon_client_register_agent(&cl);
-    var dt = clock_now_ms() - t0;
-    _ds_finish(th);
-    errc(t1, v1, US_ERR_INVALID_PARAMETER, "a server that never answers: a timeout error");
-    assert(dt < 10000, "bounded by read_ms, not left waiting");
+    silent(&cl, 400, 400, "a server that never answers: a timeout error");
+    silent(&cl, 400, 60000, "total_ms alone bounds it");
+    silent(&cl, 60000, 400, "read_ms alone bounds it");
     var dead = alloc(64);
     memcpy(dead, "http://127.0.0.1:", 17);
     var dn = 17 + fmt_int_buf(_ds_closed_port(), dead + 17);

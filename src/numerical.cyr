@@ -85,8 +85,8 @@ const _US_G2_BC = 48;
 # node, and T in K as an f64). Both are public, as Rust's lists are: us_network_push_resistance and
 # us_network_push_fixed append unchecked, vec_truncate empties them, and every solve checks them. The other vecs are
 # the solve's scratch, sized on first use, so a repeated solve allocates nothing: `work` holds five words per node,
-# `mat` and `lu` the conductance matrix and its factors as ganita matrices, and `vecs` four words per free node (the
-# pivots, the right-hand side, the solution and the forward substitution). `alloc` is what the vecs grow on.
+# `mat` and `lu` the conductance matrix and its factors as ganita matrices, and `vecs` three words per free node (the
+# pivots, the right-hand side and the solution). `alloc` is what the vecs grow on.
 struct UsNetwork {
     alloc;
     num_nodes;
@@ -179,7 +179,7 @@ fn _us_bc_check(bc: *UsBoundaryCondition, fname): i64 {
     var kind = bc.kind;
     if (kind == US_BOUNDARY_FIXED) {
         var t: f64 = bc.t;
-        if (_us_is_finite(t) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "fixed temperature", t); }
+        if (f64_is_finite(t) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "fixed temperature", t); }
         return 0;
     }
     if (kind == US_BOUNDARY_CONVECTIVE) {
@@ -188,7 +188,7 @@ fn _us_bc_check(bc: *UsBoundaryCondition, fname): i64 {
         var tf: f64 = bc.t_fluid;
         if (_us_finite_ge(h, 0.0) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "convective h", h); }
         if (_us_finite_gt(k, 0.0) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "convective k", k); }
-        if (_us_is_finite(tf) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "convective t_fluid", tf); }
+        if (f64_is_finite(tf) == 0) { return _us_fail_f(US_ERR_INVALID_PARAMETER, fname, "convective t_fluid", tf); }
         return 0;
     }
     if (kind == US_BOUNDARY_INSULATED) { return 0; }
@@ -271,7 +271,7 @@ fn us_grid1d_new_a(a, out: *UsGrid1D, num_nodes, length: f64, alpha: f64, t_init
     if (_us_finite_gt(alpha, 0.0) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_grid1d_new", "alpha", alpha));
     }
-    if (_us_is_finite(t_initial) == 0) {
+    if (f64_is_finite(t_initial) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_grid1d_new", "t_initial", t_initial));
     }
     var code = _us_bc_check(bc_left, "us_grid1d_new");
@@ -322,7 +322,7 @@ fn _us_g1_max_fourier(g: *UsGrid1D): f64 {
     var dx: f64 = g.dx;
     var bl: f64 = _us_bc_biot(us_grid1d_left(g), dx);
     var br: f64 = _us_bc_biot(us_grid1d_right(g), dx);
-    var bi: f64 = _us_max(bl, br);
+    var bi: f64 = f64_max(bl, br);
     var f: f64 = 0.5 / (1.0 + bi);
     return f;
 }
@@ -583,7 +583,7 @@ fn us_grid1d_step_adaptive(g: *UsGrid1D, dt_target: f64): Result {
     var dts: f64 = us_grid1d_max_stable_dt(g);
     var ratio: f64 = dt_target / dts;
     var c: f64 = f64_ceil(ratio * (1.0 - 0.000000000001));
-    var steps: f64 = _us_max(c, 1.0);
+    var steps: f64 = f64_max(c, 1.0);
     var cap: f64 = f64_from(US_MAX_ADAPTIVE_SUBSTEPS);
     if (_us_finite_ge(steps, 1.0) == 0 || steps > cap) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_grid1d_step_adaptive", "sub-steps", steps));
@@ -650,7 +650,7 @@ fn us_grid2d_new_a(a, out: *UsGrid2D, nx, ny, lx: f64, ly: f64, t_initial: f64):
     }
     if (_us_finite_gt(lx, 0.0) == 0) { return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_grid2d_new", "lx", lx)); }
     if (_us_finite_gt(ly, 0.0) == 0) { return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_grid2d_new", "ly", ly)); }
-    if (_us_is_finite(t_initial) == 0) {
+    if (f64_is_finite(t_initial) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_grid2d_new", "t_initial", t_initial));
     }
     if (nx > VEC_CAP_MAX / ny) { return Err(_us_fail_i(US_ERR_OUT_OF_MEMORY, "us_grid2d_new", "nx", nx)); }
@@ -884,7 +884,7 @@ fn us_grid2d_solve_steady_state(g: *UsGrid2D, tolerance: f64, max_iterations): R
         }
         var fc: f64 = _us_g2_apply_flux(g);
         m = _us_nanmax(m, fc);
-        if (_us_is_finite(m) == 0) {
+        if (f64_is_finite(m) == 0) {
             _us_span_exit();
             return Err(_us_fail_i(US_ERR_INVALID_PARAMETER, "us_grid2d_solve_steady_state", "iteration", it + 1));
         }
@@ -1017,7 +1017,7 @@ fn us_network_set_fixed_temperature(net: *UsNetwork, node, t: f64): Result {
     if (node < 0 || node >= n) {
         return Err(_us_fail_i(US_ERR_INVALID_PARAMETER, "us_network_set_fixed_temperature", "node", node));
     }
-    if (_us_is_finite(t) == 0) {
+    if (f64_is_finite(t) == 0) {
         return Err(_us_fail_f(US_ERR_INVALID_PARAMETER, "us_network_set_fixed_temperature", "t", t));
     }
     return us_network_push_fixed(net, node, t);
@@ -1120,22 +1120,19 @@ fn _us_net_nonfinite(p, n): i64 {
 
 # Solves the free nodes' conductance system (nf of the n nodes free; `w` the scratch _us_net_solve filled), leaving the
 # solution at word 2·nf of net.vecs. The system is built as 1.4.0 builds it: a row per free node, each resistance's
-# conductance 1/R added in list order, and each row divided by its diagonal. ganita_mat_lu factors it (ADR 0003). The
-# forward and back substitution run over its factors in ganita_mat_lu_solve's operations and order, which allocates
-# its forward vector on every call; this keeps it in net.vecs (ADR 0003's stopgap until an allocator-taking form
-# lands). 0, or the refusal's code: the system is singular, or it or its solution overflows f64 (ADR 0002 row 16).
+# conductance 1/R added in list order, and each row divided by its diagonal. ganita_mat_lu factors it and
+# ganita_mat_lu_solve substitutes (ADR 0003); neither takes memory. 0, or the refusal's code: the system is singular, or
+# it or its solution overflows f64 (ADR 0002 row 16).
 #
-# ganita_mat_lu refuses a non-finite matrix. ganita_mat_lu_solve refuses non-finite factors or a non-finite right-hand
-# side; here they are caught in the back substitution instead, with the same outcome: a NaN or ±∞ among them reaches x
-# (∞ times any finite y or x is ±∞ or NaN, and every one of U's diagonal entries is tested), so the solve is refused
-# exactly when _lu_solve would refuse it or would return a non-finite temperature.
+# ganita_mat_lu refuses a non-finite matrix, and ganita_mat_lu_solve non-finite factors and a non-finite right-hand
+# side. A temperature past the largest double comes back from it as ±∞, so the solution is tested here.
 fn _us_net_system(net: *UsNetwork, w, n, nf, fname): i64 {
     if (nf > (VEC_CAP_MAX - 2) / nf) { return _us_fail_i(US_ERR_OUT_OF_MEMORY, fname, "free nodes", nf); }
     var nn = nf * nf;
     var al = net.alloc;
-    if (vec_len(net.vecs) != 4 * nf || vec_len(net.mat) != nn + 2 || vec_len(net.lu) != nn + 2) {
+    if (vec_len(net.vecs) != 3 * nf || vec_len(net.mat) != nn + 2 || vec_len(net.lu) != nn + 2) {
         if (_us_vec_size(al, net.mat, nn + 2) == 0 || _us_vec_size(al, net.lu, nn + 2) == 0
-          || _us_vec_size(al, net.vecs, 4 * nf) == 0) {
+          || _us_vec_size(al, net.vecs, 3 * nf) == 0) {
             return _us_fail(US_ERR_OUT_OF_MEMORY, fname);
         }
     }
@@ -1144,7 +1141,6 @@ fn _us_net_system(net: *UsNetwork, w, n, nf, fname): i64 {
     var piv = slice_ptr(net.vecs);
     var rhs = piv + 8 * nf;
     var x = piv + 16 * nf;
-    var y = piv + 24 * nf;
     store64(m, nf);
     store64(m + 8, nf);
     store64(lu, nf);
@@ -1238,43 +1234,14 @@ fn _us_net_system(net: *UsNetwork, w, n, nf, fname): i64 {
         }
         return _us_fail_i(US_ERR_INVALID_PARAMETER, fname, "singular, free nodes", nf);
     }
-    var u = lu + 16;
-    i = 0;
-    while (i < nf) {
-        var sum: f64 = load64(rhs + 8 * load64(piv + 8 * i));
-        var li = u + 8 * (i * nf);
-        var j2 = 0;
-        while (j2 < i) {
-            var l: f64 = load64(li + 8 * j2);
-            var yj: f64 = load64(y + 8 * j2);
-            sum = sum - l * yj;
-            j2 = j2 + 1;
+    if (ganita_mat_lu_solve(lu, piv, rhs, x) != 0) {
+        if (_us_net_nonfinite(rhs, nf) >= 0) {
+            return _us_fail_i(US_ERR_INVALID_PARAMETER, fname, "overflowing right-hand side, free nodes", nf);
         }
-        store64(y + 8 * i, sum);
-        i = i + 1;
+        return _us_fail_i(US_ERR_INVALID_PARAMETER, fname, "overflowing temperature, free nodes", nf);
     }
-    i = nf - 1;
-    while (i >= 0) {
-        var s2: f64 = load64(y + 8 * i);
-        var ui = u + 8 * (i * nf);
-        var j3 = i + 1;
-        while (j3 < nf) {
-            var uv: f64 = load64(ui + 8 * j3);
-            var xj: f64 = load64(x + 8 * j3);
-            s2 = s2 - uv * xj;
-            j3 = j3 + 1;
-        }
-        var dg: f64 = load64(ui + 8 * i);
-        var xi: f64 = s2 / dg;
-        store64(x + 8 * i, xi);
-        if ((load64(&dg) & _US_NET_EXP) == _US_NET_EXP || (load64(&xi) & _US_NET_EXP) == _US_NET_EXP) {
-            if (_us_net_nonfinite(rhs, nf) >= 0) {
-                return _us_fail_i(US_ERR_INVALID_PARAMETER, fname, "overflowing right-hand side, free nodes", nf);
-            }
-            return _us_fail_i(US_ERR_INVALID_PARAMETER, fname, "overflowing temperature, free node", i);
-        }
-        i = i - 1;
-    }
+    var hot = _us_net_nonfinite(x, nf);
+    if (hot >= 0) { return _us_fail_i(US_ERR_INVALID_PARAMETER, fname, "overflowing temperature, free node", hot); }
     return 0;
 }
 

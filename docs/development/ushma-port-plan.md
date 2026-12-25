@@ -653,6 +653,10 @@ the gate is a warning-free `cyrius test`:
 lists the 11 new issues (each with a repro that reproduced from its own repository), the 7 addenda to issues other
 ports filed, and the note for kimiya.
 
+**2026-12-24 (2.1.0):** all of the filed ones are settled upstream (the same page's Outcome), and ushma runs on the
+stdlib's versions. Where this plan names `src/mathx.cyr`, `src/fmtf.cyr`, their scripts, the substitution over ganita's
+factors or §2.8's workarounds, it describes 2.0.x.
+
 | To | Request | Evidence |
 |---|---|---|
 | ganita (cyrius stdlib) | correctly rounded exp, expm1, ln, log10, pow, atan2, tanh (and the rest kimiya has), so ports stop vendoring them | three private copies (impetus `crmath.cyr`, kimiya `mathx.cyr`, ushma `mathx.cyr`); step 8's MPFR measurements |
@@ -684,9 +688,10 @@ ports filed, and the note for kimiya.
 
 ## 9. After 2.0.0
 
-- The [roadmap](roadmap.md) carries both from here: its 2.x.x work (the backlog, demand-gated), and its upstream
-  blockers, §8's items with the catch-up each needs when its fix lands (switching `mathx.cyr` and `fmtf.cyr` to
-  upstream versions, then re-measuring, among them).
+- The [roadmap](roadmap.md) carries the 2.x.x work from here (the backlog, demand-gated). Until 2.1.0 it also carried
+  §8's upstream blockers, each with the catch-up it needed. Every one that was filed is settled, and 2.1.0 took up what
+  concerned ushma: `mathx.cyr` and `fmtf.cyr` gave way to the stdlib's versions
+  ([the outcome](upstream/README.md#outcome)).
 - Rust 1.4.0 stays frozen as the parity reference: the tag `1.4.0` and the committed golden corpus. It gets no fixes
   and no releases. `rust-old/` holds a working copy of the tag until it is retired; the roadmap has what that takes.
 

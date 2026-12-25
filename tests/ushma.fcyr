@@ -16,9 +16,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -89,7 +86,7 @@ fn fz_material(data, len) {
         var d: f64 = m.density;
         var mp: f64 = m.melting_point;
         var bp: f64 = m.boiling_point;
-        if (_us_is_finite(k) + _us_is_finite(c) + _us_is_finite(d) + _us_is_finite(mp) + _us_is_finite(bp) == 5) {
+        if (f64_is_finite(k) + f64_is_finite(c) + f64_is_finite(d) + f64_is_finite(mp) + f64_is_finite(bp) == 5) {
             _fz_bad = _fz_bad + 1;
         }
         return 0;
@@ -139,7 +136,7 @@ fn fz_named(kind, data, len) {
         var a: f64 = load64(&w + 16);
         var b: f64 = load64(&w + 24);
         var c: f64 = load64(&w + 32);
-        if (_us_is_finite(a) + _us_is_finite(b) + _us_is_finite(c) == 3) { _fz_bad = _fz_bad + 1; }
+        if (f64_is_finite(a) + f64_is_finite(b) + f64_is_finite(c) == 3) { _fz_bad = _fz_bad + 1; }
         return 0;
     }
     fz_named_encode(kind, _fz_sb2, &w2);
@@ -169,7 +166,7 @@ fn fz_substance(data, len) {
         var k = 0;
         while (k < 10) {
             var x: f64 = load64(base + 16 + (8 * k));
-            fin = fin + _us_is_finite(x);
+            fin = fin + f64_is_finite(x);
             k = k + 1;
         }
         if (fin == 10) { _fz_bad = _fz_bad + 1; }
@@ -296,7 +293,7 @@ fn fz_f64(kind, data, len) {
         var k = 0;
         while (k < n) {
             var x: f64 = load64(&w + (8 * k));
-            fin = fin + _us_is_finite(x);
+            fin = fin + f64_is_finite(x);
             k = k + 1;
         }
         if (fin == n) { _fz_bad = _fz_bad + 1; }
@@ -314,14 +311,14 @@ fn fz_cycle_finite(r: *UsCycleResult): i64 {
     var k = 0;
     while (k < 6) {
         var x: f64 = load64(base + _US_CR_NUMS + (8 * k));
-        if (_us_is_finite(x) == 0) { return 0; }
+        if (f64_is_finite(x) == 0) { return 0; }
         k = k + 1;
     }
     var n = vec_len(r.states);
     k = 0;
     while (k < n) {
         var y: f64 = vec_get(r.states, k);
-        if (_us_is_finite(y) == 0) { return 0; }
+        if (f64_is_finite(y) == 0) { return 0; }
         k = k + 1;
     }
     return 1;
@@ -390,7 +387,7 @@ fn fz_refr(data, len) {
         # A non-finite number writes as null, which reads back as no f64 (as fz_material).
         var cr: f64 = rr.cop_refrigeration;
         var ch: f64 = rr.cop_heat_pump;
-        if (fz_cycle_finite(c) == 1 && _us_is_finite(cr) == 1 && _us_is_finite(ch) == 1) { _fz_bad = _fz_bad + 1; }
+        if (fz_cycle_finite(c) == 1 && f64_is_finite(cr) == 1 && f64_is_finite(ch) == 1) { _fz_bad = _fz_bad + 1; }
         return 0;
     }
     store64(_fz_sb2 + 8, 0);
@@ -426,7 +423,7 @@ fn fz_comparison(data, len) {
         var k = 1;
         while (k < 6) {
             var x: f64 = load64(base + (8 * k));
-            fin = fin + _us_is_finite(x);
+            fin = fin + f64_is_finite(x);
             k = k + 1;
         }
         if (fin == 5) { _fz_bad = _fz_bad + 1; }
@@ -445,7 +442,7 @@ fn fz_bc_finite(bc: *UsBoundaryCondition): i64 {
     var k = 1;
     while (k < 5) {
         var x: f64 = load64(b + (8 * k));
-        if (_us_is_finite(x) == 0) { return 0; }
+        if (f64_is_finite(x) == 0) { return 0; }
         k = k + 1;
     }
     return 1;
@@ -492,11 +489,11 @@ fn fz_numerical(data, len) {
         var fin = fz_bc_finite(us_grid1d_left(&g)) & fz_bc_finite(us_grid1d_right(&g));
         var dx: f64 = g.dx;
         var al: f64 = g.alpha;
-        fin = fin & _us_is_finite(dx) & _us_is_finite(al);
+        fin = fin & f64_is_finite(dx) & f64_is_finite(al);
         var k = 0;
         while (k < us_grid1d_len(&g)) {
             var x: f64 = us_grid1d_node(&g, k);
-            fin = fin & _us_is_finite(x);
+            fin = fin & f64_is_finite(x);
             k = k + 1;
         }
         if (fin == 1) { _fz_bad = _fz_bad + 1; }
@@ -538,11 +535,11 @@ fn fz_grid2d(data, len) {
         }
         var dx: f64 = g.dx;
         var dy: f64 = g.dy;
-        fin = fin & _us_is_finite(dx) & _us_is_finite(dy);
+        fin = fin & f64_is_finite(dx) & f64_is_finite(dy);
         var k = 0;
         while (k < vec_len(g.nodes)) {
             var x: f64 = vec_get(g.nodes, k);
-            fin = fin & _us_is_finite(x);
+            fin = fin & f64_is_finite(x);
             k = k + 1;
         }
         if (fin == 1) { _fz_bad = _fz_bad + 1; }

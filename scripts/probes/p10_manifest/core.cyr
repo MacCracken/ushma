@@ -1,0 +1,45 @@
+# Probe 10 (port plan §4 step 9.10): a [lib] stand-in. It reaches every production dependency the physics bundle will
+# reach: hisab (Simpson for debye_cv, lerp for the steam tables), ganita (LU for ThermalNetwork, ADR 0003), sakshi
+# (spans), lib/log.cyr (events), bayan (JSON, ADR 0005), and ushma's own generated sources. The probe
+# bundles it with the real src/ modules (scripts/probes/p10_manifest.sh) and links consumers against the bundle.
+
+# The probe-1 integrand: x⁴/(1 + x)².
+#must_use
+fn _us_p10_f(x: f64): f64 {
+    var d: f64 = 1.0 + x;
+    var x2: f64 = x * x;
+    return (x2 * x2) / (d * d);
+}
+
+# One call into each dependency; returns the number that answered as expected (7 when all do).
+#must_use
+fn us_p10_core(): i64 {
+    var ok = 0;
+    var out: f64 = 0.0;
+    var t, v = calc_integral_simpson(&_us_p10_f, 0.0, 2.0, 200, &out);
+    if (t == 0) {
+        if (out > 0.7) { ok = ok + 1; }
+    }
+    var l: f64 = calc_lerp(1.0, 3.0, 0.5);
+    if (l == 2.0) { ok = ok + 1; }
+    var m = ganita_mat_new(2, 2);
+    ganita_mat_set(m, 0, 0, 2.0);
+    ganita_mat_set(m, 0, 1, 1.0);
+    ganita_mat_set(m, 1, 0, 1.0);
+    ganita_mat_set(m, 1, 1, 3.0);
+    var lu = ganita_mat_new(2, 2);
+    var piv = alloc(16);
+    if (ganita_mat_lu(m, lu, piv) != 0) { ok = ok + 1; }
+    # Level-gated, as every span in src/ is (sakshi_span_enter has no level check of its own, probe 8).
+    if (sakshi_get_level() >= SK_DEBUG) { sakshi_span_enter("us_p10_core", 11); }
+    if (sakshi_get_level() >= SK_DEBUG) { sakshi_span_exit(); }
+    ok = ok + 1;
+    log_debug("us_p10_core");
+    ok = ok + 1;
+    var pairs = bayan_json_parse(str_from("{\"t\":298.15}"));
+    if (pairs != 0) { ok = ok + 1; }
+    var e: f64 = ganita_f64_exp_cr(1.0);
+    if (e > US_STANDARD_T) { ok = ok - 100; }
+    if (e > 2.718) { ok = ok + 1; }
+    return ok;
+}

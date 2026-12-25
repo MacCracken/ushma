@@ -6,9 +6,6 @@
 
 include "src/constants.cyr"
 include "src/error.cyr"
-include "src/mathx_data.cyr"
-include "src/mathx.cyr"
-include "src/fmtf.cyr"
 include "src/validate.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
@@ -241,7 +238,7 @@ fn test_regressions() {
     var k: f64 = okv(t2, v2, "an ordinary K");
     var t3, v3 = us_ln_equilibrium_constant(0.0 - 10000.0, 298.15);
     var lk2: f64 = okv(t3, v3, "and its ln K");
-    var lnk: f64 = _us_cr_ln(k);
+    var lnk: f64 = ganita_f64_ln_cr(k);
     var d: f64 = absdiff(lnk, lk2);
     assert(d < 0.000000000001, "ln(K) = ln K within 1e-12");
     var nan: f64 = 0.0 / 0.0;

@@ -5,16 +5,18 @@
 
 ## Version
 
-**2.0.1** (`VERSION`), a patch release prepared 2026-12-08 (the maintainer tags it): `src/mathx.cyr` re-vendored from
-kimiya 2.0.2 by `scripts/vendor_mathx.py`, its six tables `const` string literals, and every NaN branch quieting a
-signaling NaN (CHANGELOG `[2.0.1]`). **2.0.0**, the Cyrius port, was released 2026-11-12. The Rust crate's final
-release, **1.4.0** (tag `1.4.0`, commit `2688099`), is frozen at `rust-old/` as the parity oracle. It is never edited
-and never re-released.
+**2.1.0** (`VERSION`), prepared 2026-12-24 (the maintainer tags it): cyrius 6.7.24 and hisab 3.6.0. The correctly
+rounded functions, the serde_json f64 printer, the network's substitution and the JSON checks ushma carried itself are
+the stdlib's now, and the decoders read more of what serde_json reads (CHANGELOG `[2.1.0]`). **2.0.1** (2026-12-08)
+re-vendored the math code. **2.0.0**, the Cyrius port, was released 2026-11-12. The Rust crate's final release,
+**1.4.0** (tag `1.4.0`, commit `2688099`), is frozen at `rust-old/` as the parity oracle. It is never edited and never
+re-released.
 
 ## Port progress
 
 Plan of record: [`ushma-port-plan.md`](ushma-port-plan.md). Decisions P2–P8 were accepted
-2026-11-11 and are recorded in ADRs 0001–0005.
+2026-11-11 and are recorded in ADRs 0001–0005. The table is the record of the port as it was done: the vendored
+`src/mathx.cyr` and `src/fmtf.cyr`, their scripts and the `_lu_solve` stopgap it names went in 2.1.0.
 
 | Milestone | Status |
 |---|---|
@@ -66,23 +68,23 @@ re-derived independently) and `probe_tables.py --all-targets` (1,052 compiled va
 
 `cyrius test` runs `tests/parity.tcyr` with the other test files, warning-free on every target:
 
-`=== parity summary: 16 modules, 0 failing | rows: 154256 ok, 0 failed, 0 measured, 0 pending, 192 accepted (ADR 4: 68), 0 glibc-matching (failed) ===`
+`=== parity summary: 16 modules, 0 failing | rows: 154363 ok, 0 failed, 0 measured, 0 pending, 85 accepted (ADR 4: 68), 0 glibc-matching (failed) ===`
 
 - **ok / accepted:** every row, identically on x86_64 ELF, `--bounds`, PE (wine) and aarch64 (qemu). 68 rows are
-  accepted under ADR 4 (glibc misrounds; the port gives the correctly rounded value), 112 under ADR 5 (bayan's
-  mapped JSON divergences: 5 in each of the twenty struct decoders that have a scalar field, 4 in the network
-  graph's, 3 in each config's, and two more where a 2D grid's `nx` passes 2⁶³), and 12 under ADR 2: 3 for a 2D grid document whose rows are not ny × nx (row 2), and 9 for network solves
-  that overflow f64, which 1.4.0 returns as NaN or ±∞ temperatures and the port refuses (row 16).
+  accepted under ADR 4 (glibc misrounds; the port gives the correctly rounded value), 5 under ADR 5 (a count of 2⁶³ or
+  more, which ushma's i64 counts cannot hold; 2.0.1 had 112), and 12 under ADR 2: 3 for a 2D grid document whose rows
+  are not ny × nx (row 2), and 9 for network solves that overflow f64, which 1.4.0 returns as NaN or ±∞ temperatures
+  and the port refuses (row 16).
 - **Zeros:** a zero must carry the oracle's sign in every class (from M4b). The ulp distance alone treats ±0 as
   one point.
-- Nothing is measured or pending. The stdlib candidates remain as ungated shadow lines.
+- Nothing is measured or pending. The uncorrected stdlib functions remain as ungated shadow lines.
 
 ## Tests
 
 | File | Assertions | Rust tests it ports |
 |---|---|---|
-| `tests/foundation.tcyr` | 125 | error.rs 18, validate.rs 2, logging.rs 1 |
-| `tests/material.tcyr` | 54 | material.rs 8 |
+| `tests/foundation.tcyr` | 142 | error.rs 18, validate.rs 2, logging.rs 1 |
+| `tests/material.tcyr` | 78 | material.rs 8 |
 | `tests/transfer.tcyr` | 260 | transfer.rs 67 |
 | `tests/state.tcyr` | 181 | state.rs 47 |
 | `tests/entropy.tcyr` | 85 | entropy.rs 23 |
@@ -91,12 +93,12 @@ re-derived independently) and `probe_tables.py --all-targets` (1,052 compiled va
 | `tests/cycle.tcyr` | 192 | cycle.rs 59 |
 | `tests/chem.tcyr` | 114 | chem.rs 23 |
 | `tests/stat.tcyr` | 107 | stat.rs 33 |
-| `tests/numerical.tcyr` | 347 | numerical.rs 27 |
+| `tests/numerical.tcyr` | 375 | numerical.rs 27 |
 | `tests/bridge.tcyr` | 60 | bridge.rs 31 |
-| `tests/soorat.tcyr` | 154 | integration/soorat.rs 13 |
-| `tests/ai.tcyr` | 59 | ai.rs 7 |
+| `tests/soorat.tcyr` | 157 | integration/soorat.rs 13 |
+| `tests/ai.tcyr` | 71 | ai.rs 7 |
 | `tests/integration.tcyr` | 100 | integration.rs 30 (all) |
-| `tests/mathx.tcyr` | 106 | — (Cyrius-only, 2.0.1: the NaN rules, every bit of a quieted signaling NaN) |
+| `tests/rounding.tcyr` | 126 | — (Cyrius-only, 2.1.0: ganita's six correctly rounded functions on 87 hard cases from MPFR, and every bit of what a NaN gives) |
 | `tests/parity.tcyr` | the corpus | — |
 
 `docs/development/rust-test-ledger.md`: 479 Rust tests, 479 ported.
@@ -105,7 +107,7 @@ the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, 
 
 ## Toolchain
 
-- **Cyrius pin**: `6.7.18` (in `cyrius.cyml [package].cyrius`)
+- **Cyrius pin**: `6.7.24` (in `cyrius.cyml [package].cyrius`)
 - **Rust oracle**: rustc 1.99.1, glibc 2.44 (the oracle's transcendental bits depend on it)
 
 ## Source
@@ -113,12 +115,15 @@ the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, 
 - **Rust reference**: `rust-old/`, 11,046 lines in total (`LINES_OF_SOURCE.txt`); ≈5,400 code
   lines in `src/`, 155 public functions, 449 unit + 30 integration tests, 63 benchmarks,
   5 examples. Frozen.
-- **Cyrius port** (`src/`, at M7c): error 97 lines, validate 171, logging 100, json 247, material 149, transfer 606,
-  state 553, entropy 179, phase 523, steam 741, cycle 1,339, chem 271, stat 277, numerical 1,849, bridge 246, soorat 957, ai 305 (`[lib.ai]` only); vendored mathx 2,041 (2.0.1; 1,842 at 2.0.0) and fmtf 408; generated mathx_data 110 (2.0.1; 1,423 at 2.0.0), constants
-  47, constants_private 41, and the table data (material 148, state 101, phase 202, chem 145, steam 876). Public: 304
+- **Cyrius port** (`src/`, 10,081 lines; 12,739 at 2.0.1): error 97 lines, validate 172, logging 104, json 203,
+  material 149, transfer 600, state 553, entropy 179, phase 487, steam 741, cycle 1,339, chem 271, stat 277, numerical
+  1,816, bridge 246, soorat 943, ai 304 (`[lib.ai]` only), main 40; generated constants 47, constants_private 41, and the
+  table data (material 148, state 101, phase 202, chem 145, steam 876). Public: 304
   functions (`us_*`), the `US_*` constants, codes and enum members. Surface parity: error 19/19, logging 2/2, material
   16/16, transfer 34/34, state 36/36, entropy 9/9, phase 29/29, steam 19/19, cycle 44/44, chem 24/24, stat 16/16,
   numerical 36/36, bridge 16/16, soorat 23/23, ai 12/12.
+- **Sizes** (x86_64 ELF): `build/ushma` 41,472 B (2.0.1: 1,591,640 B; unreachable code is now removed from the file),
+  `dist/ushma.cyr` 9,818 lines, `dist/ushma-ai.cyr` 10,127.
 
 ## Rust baseline (tag 1.4.0, 2026-11-11)
 
@@ -128,52 +133,54 @@ the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, 
   2026-11-12T02:59Z) and `rust-old/benchmarks.md`. These numbers are the Rust column of
   `docs/benchmarks-rust-v-cyrius.md`.
 
-## Gates (M1, `scripts/gates.sh`)
+## Gates (`scripts/gates.sh`)
 
 The oracle (`cargo test`, `--check`, clippy, `mpfr_ref.py`, `validate.py`, `probe_tables.py`, `cr_verify.py`,
-`mathx_tables.py`, `vendor_fmtf.py`, `vendor_mathx.py`), `cyrius build`, `distlib --all` and `--check`, `cyrius test`
+`rounding_cases.py`), `cyrius build`, `distlib --all` and `--check`, `cyrius test`
 on ELF, `--bounds`, PE and aarch64, `bench`, `fuzz --poison --bounds`, `coverage --exec --min 80`, `fmt --check`,
 `lint`, `doc --check`, `vet`, `deps --locked`, `audit`, `surface_parity.py` and `rust_test_ledger.py --check` all pass
-(2.0.1: 2,304 assertions on each target).
+(2.1.0: 2,390 assertions on each target).
 
-**Known upstream diagnostics** (from vendored `lib/`, never edited):
-- `warning: large static data (<N> bytes)` on every compile. An empty program on ushma's stdlib list already holds
-  137,872 B (x86_64 ELF), mostly sigil's crypto buffers, pulled in by sandhi → tls (`[lib.ai]`'s stack); prakash
-  records the same diagnostic. `build/ushma` holds 146,496 B (2.0.0: 186,400 B, before the mathx tables became
-  `const` literals, which count as no static data), so ushma's own share is 8,624 B.
-- `cyrius deps`: `refusing to overwrite stdlib leaf 'sakshi'`. hisab 3.4.1 declares an unused
-  `[deps.sakshi]`; the stdlib copy wins, and the two are byte-identical (port plan §2.7, §8).
-  Probe 10: every consumer's resolve warns too, until hisab drops it.
-- PE only (`--win`): six `syscall N … is not routed on CYRIUS_TARGET_WIN=1; it returns -38` warnings
-  in `lib/fdlopen.cyr` and `lib/dynlib.cyr` (sandhi's companions). Probe 10: a `[lib.ai]`
-  consumer's PE build keeps one (`lib/dynlib.cyr:674`), and the POST still works on PE (probe 7).
+**Known upstream diagnostic**, one: `warning: large static data (<N> bytes)` on the builds of five test files, the
+benchmarks and the fuzz harness (134,784–138,712 B in the five, x86_64 ELF). Such a build keeps the static data of every stdlib module it includes, and
+the compiler warns past 131,072 B. The library's own build, the examples and a consumer's print nothing.
 
-`scripts/gates.sh` filters these, and any diagnostic located in `lib/`. ushma's own code must
+`scripts/gates.sh` filters it, and any diagnostic located in `lib/`. ushma's own code must
 add no diagnostic.
 
 ## Dependencies
 
 Direct (declared in `cyrius.cyml`):
 - stdlib: syscalls, string, alloc, str, fmt, io, vec, slice, math, ganita, tagged, result,
-  boxed, overflow, fnptr, freelist, sakshi, log, bayan, sandhi, tls, async, random, fdlopen,
-  dynlib;
-- `[deps.hisab]` 3.4.1 (`dist/hisab.cyr`);
-- test stdlib: assert, bench.
+  boxed, overflow, fnptr, freelist, sakshi, log, bayan, float_text, sandhi, tls, async, random,
+  fdlopen, dynlib;
+- `[deps.hisab]` 3.6.0 (`dist/hisab.cyr`);
+- test stdlib: assert, bench, thread, net.
 
-`cyrius.lock` pins 80 deps.
+`cyrius.lock` pins 76 deps, 1 of them to a commit.
 
 ## Consumers
 
-Rust 1.x: kiran, joshua and soorat (its `thermo` feature, `ushma = "1"` with `soorat-compat`).
-No Cyrius consumer of the bundle yet. Vendors, which copy source by name from ushma's tags: bodh (the tanh closure of
-`src/mathx.cyr` and `TANH_ONE`; 2.0.0, re-pinning to 2.0.1 for 2.0.2), ganita's correctly rounded tier (the same, from
-2.0.0), rasayan (`src/mathx.cyr`'s exp, expm1, ln and pow closure, by hand from 2.0.0's text) and mastishk, rasayan
-and sangha's `vendor_fmtf.py --check-ushma` (`src/fmtf.cyr`). crates.io reverse dependencies are not yet checked; the check queries
-crates.io for "ushma" and waits on the maintainer.
+- **Of the Cyrius library** (`[deps.ushma]`): badal, dravya, tara and vanaspati at 2.0.1, soorat at 2.0.0. None names a
+  private (`_us_*`) function. A consumer that moves to cyrius 6.7.24 needs 2.1.0 with it: built there, 2.0.1 crashes
+  when a refusal at DEBUG reports a number longer than 64 characters, or two that are longer than 96 with their names
+  (10⁷⁰ and 10⁻⁷⁰, written out in full, are both past 64), and it refuses a document with a number past the largest
+  double in a field ushma ignores, which it read before.
+- **Of the Rust crate** (1.x): kiran and joshua.
+- **Copies of ushma's source.** ganita's correctly rounded tanh came from tag `2.0.0`, and so did rasayan's
+  `src/mathx.cyr` (exp, expm1, ln and pow, copied by hand). Checks in rasayan and mastishk read files that 2.1.0
+  removed, in an ushma checkout beside theirs:
+  - rasayan's `scripts/oracle/mathx_tables.py --check-ushma` reads `src/mathx_data.cyr`, and stops with a
+    file-not-found error now. Its `--check` needs nothing of ushma's, and rasayan's `scripts/gates.sh` runs that one
+    when the file isn't there;
+  - rasayan's and mastishk's `scripts/vendor_fmtf.py --check-ushma` compares their printer with `src/fmtf.cyr`, and
+    skips the comparison when the file isn't there.
+
+crates.io reverse dependencies are not yet checked; the check queries crates.io for "ushma" and waits on the maintainer.
 
 ## Next
 
 The port is complete: every Rust module, function, test, benchmark and example has its Cyrius counterpart, checked
-against 1.4.0. What follows is in the [roadmap](roadmap.md): the 2.x.x work, demand-gated, and the upstream
-blockers, each with the catch-up to do when its fix lands (retiring the vendored `mathx.cyr` and `fmtf.cyr` among
-them).
+against 1.4.0. The code ushma carried for gaps upstream is gone; the level-gated span pair stays, because sakshi's own
+costs more (CLAUDE.md). What follows is in the [roadmap](roadmap.md): the 2.x.x work, demand-gated, and retiring
+`rust-old/`.

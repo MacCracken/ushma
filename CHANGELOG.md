@@ -7,6 +7,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-24
+
+The toolchain moves from cyrius 6.7.18 to 6.7.24 and hisab from 3.4.1 to 3.6.0. ushma stops carrying code for what the
+stdlib lacked: the correctly rounded functions, the f64 printer for serde_json's text, the network's substitution, the
+JSON checks and the Rust-semantics `min` / `max` are the stdlib's now. No public name, signature or error code changes. A
+minor release because some answers do: the decoders read more of what serde_json reads and refuse two kinds of document
+2.0.1 read, and some networks at the very top of the f64 range are solved instead of refused. Everything else keeps its
+bits.
+
+The golden corpus is the one 2.0.0 was made with. The parity summary is 154,363 ok, 0 failed and 85 accepted, where
+2.0.1's was 154,256 and 192, the same on x86_64 ELF, `--bounds`, PE and aarch64.
+
+**Consumers that move to cyrius 6.7.24 need this release with it.** Built there, 2.0.1 crashes when a refusal at DEBUG
+reports a number longer than 64 characters, or two that are longer than 96 with their names. An event writes numbers
+out in full, with no exponent, so 10⁷⁰ and 10⁻⁷⁰ are both past 64. It also refuses a document with a number past the
+largest double in a field ushma ignores, which it read on 6.7.18.
+
+### Changed
+- **json: the decoders read these documents as serde_json does** (ADR 0005's 2026-12-24 amendment):
+  - a key given twice in a field the type doesn't have, which refused the document. A key given twice in a field it does
+    have still does;
+  - nesting past 128 levels in such a field, now read to 512;
+  - an integer outside i64: ignored in such a field, and the nearest double in an f64 field. Both refused the document;
+  - the integer `-0` in an f64 field, which gave +0 and now gives −0.0.
+
+  Of the 112 golden rows accepted for JSON differences 5 are left, each a count (a Rust `usize`) of 2⁶³ or more.
+  Besides those and a 2D grid whose rows aren't ny × nx (ADR 0002 row 2), what serde_json reads and ushma refuses is in
+  a field the type doesn't have: nesting past 512 levels, a lone surrogate escape, and a string that isn't valid UTF-8.
+- **json: the decoders refuse two kinds of document that 2.0.1 read** (the same amendment):
+  - a string or a key that isn't valid UTF-8 in a field the type doesn't have, the field's own name included. 2.0.1
+    checked only the strings it decoded; bayan now checks every one. serde_json refuses such a field name, and skips the
+    rest unread when it reads from bytes;
+  - the integer `-0` as a count or a node index, which 2.0.1 read as 0. serde_json refuses it too.
+
+  daimon's answer to a registration is read the same way: a string in it that isn't UTF-8, or an `id` of `-0`, now
+  fails the registration.
+- **numerical: `us_network_solve` solves a system whose computed temperatures fit an f64 though a sum on the way does
+  not** (ADR 0002 row 16, ADR 0003's 2026-12-24 amendment). 2.0.1 refused it. Such temperatures are within a few ulps of
+  f64::MAX. Over 300,000 random networks, 299,633 give 2.0.1's answer, the 199,075 solutions bit for bit, and the other
+  367 are now solved, within 5.0·10⁻¹⁴ of the exact answer. A matrix, right-hand side or computed temperature that
+  overflows is still refused, a temperature that rounding alone carries past f64::MAX included.
+- **The math is ganita's.** exp, expm1, ln, pow, atan and tanh go through `ganita_f64_<f>_cr` (ADR 0004's 2026-12-24
+  amendment). They are correctly rounded as before: every golden row is at 0 ulp, and `cr_verify.py` finds no mismatch
+  with MPFR on 6,702,905 arguments on each of x86_64 ELF, PE and aarch64.
+- **The f64 text is the stdlib's** (`lib/float_text.cyr`): serde_json's form in the JSON and Rust's `{}` form in the
+  refusals' DEBUG events. Every number is written as it was.
+- **A refusal never allocates.** Its event's text is written into byte buffers on the stack, where a value longer than
+  the buffer used to move to the heap.
+- **The level-gated span pair is `#inline`**, which cyrius 6.7.23 allows with an `if` inside.
+- `cyrius.lock` pins 76 files (was 80), and the resolve no longer warns about `sakshi`: hisab dropped the dependency it
+  never used. The two bundles' sidecars name `sakshi` and `float_text` too, and no longer `str`; `cyrius deps` reads them.
+- **CI and the release workflow** fetch the toolchain installer to a file and then run it. Piped straight into `sh`, a
+  failed fetch ran nothing and still passed.
+- **License notice.** The notice in `LICENSE` now reads "version 3 of the License only", as the manifest's
+  `GPL-3.0-only` says. The license itself is unchanged.
+
+### Performance
+Lowest of five alternating runs of thread CPU time on a busy x86_64 host, 2.0.1 on 6.7.18 against 2.1.0 on 6.7.24. All
+93 rows are faster ([the table](docs/benchmarks-rust-v-cyrius.md#210)); how much is the compiler's and how much ushma's
+was not separated.
+
+| Benchmark | 2.0.1 (ns) | 2.1.0 (ns) |
+|---|---|---|
+| material/to_json | 9,857 | 1,612 |
+| material/from_json | 9,883 | 6,011 |
+| soorat/heatmap_to_json_20x20 | 2,234,000 | 823,613 |
+| transfer/conduction | 48.9 | 25.4 |
+| cycle/otto | 911 | 594 |
+| numerical/explicit_1d | 1,266 | 597 |
+| numerical/thermal_network_5 | 1,734 | 1,393 |
+| a span with DEBUG off | 26.2 | 11.8 |
+
+`build/ushma` is 41,472 B on x86_64 (was 1,591,640), because the compiler now drops unreachable code from the file, and
+no longer warns of large static data.
+
+### Added
+- `tests/rounding.tcyr` (126 assertions) holds ganita's six functions to MPFR on 87 hard-to-round arguments, and to the
+  exact bits of what a NaN gives. `scripts/oracle/rounding_cases.py` generates its table. It replaces
+  `tests/mathx.tcyr` (106).
+- 84 assertions more in the other test files, 2,390 in all, where 2.0.1 had 2,286 (its own record says 2,304, which
+  counted the 18 files in):
+  - the JSON above, the depth limit on both sides, and repeated keys in the daimon config and answer;
+  - a span the caller opened, which ushma's own leave open at INFO;
+  - long values in a refusal's event;
+  - solutions that overflow, and networks whose intermediate sums do;
+  - a server that never answers, bounded by `total_ms` alone and by `read_ms` alone.
+
+### Fixed
+- `scripts/probes/p10_manifest/core.cyr` was never committed, because `.gitignore`'s `core.*` (for core dumps) matched it,
+  so probe 10 could not run from a clone.
+
+### Removed
+- `src/mathx.cyr`, `src/mathx_data.cyr` and `src/fmtf.cyr`, with `scripts/vendor_mathx.py`, `scripts/vendor_fmtf.py` and
+  `scripts/oracle/mathx_tables.py`. They held private names only (`_us_*`). A library that copies them reads tag
+  `2.0.1`, or calls the stdlib's.
+
+### Docs
+- ADRs 0002 to 0005 are amended, and the roadmap's upstream section is gone, since each of its rows is settled:
+  [`docs/development/upstream/README.md`](docs/development/upstream/README.md) records how each filing ended. The issue
+  on the hisab pin is closed and archived. The migration guide, `state.md`, the parity record and the oracle's notes
+  follow the code.
+
 ## [2.0.1] - 2026-12-08
 
 A patch to the correctly rounded primitives, for the libraries that copy them. `src/mathx.cyr` is re-vendored from

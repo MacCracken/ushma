@@ -6,8 +6,10 @@
 # applies (ADR 0002 row 5).
 #
 # Spans: every function Rust 1.4.0 instrumented at DEBUG opens `_us_span_enter("us_<name>", len)` and closes
-# `_us_span_exit()` around its work. sakshi's span calls never test the level (M0 probe 8: 192 ns into the ring
-# buffer), so these do: with DEBUG off a span costs one level test, about 1.6 ns.
+# `_us_span_exit()` around its work. sakshi's plain span calls never test the level (M0 probe 8: 192 ns into the ring
+# buffer), so these do: with DEBUG off a span costs two level tests and writes nothing. sakshi's own level-gated pair
+# (sakshi_span_enter_at / _exit_at) is not used: it counts every span it skips in a global, which costs about twice as
+# much with DEBUG off, and two threads calling ushma at once lose counts there, so a later span would never close.
 
 # The LOG_* level a USHMA_LOG word names (`p`, `n` bytes; case-insensitive), or -1. `off` is LOG_FATAL + 1, which no
 # event reaches.
@@ -77,6 +79,7 @@ fn us_log_init(): i64 {
 }
 
 # Opens a DEBUG span named `name` (`len` bytes) when DEBUG is on.
+#inline
 fn _us_span_enter(name, len) {
     if (sakshi_get_level() >= SK_DEBUG) { sakshi_span_enter(name, len); }
     return 0;
@@ -94,6 +97,7 @@ fn _us_span_enter_kv(name, len, key, val, vlen) {
 }
 
 # Closes the span `_us_span_enter` opened, when DEBUG is on.
+#inline
 fn _us_span_exit() {
     if (sakshi_get_level() >= SK_DEBUG) { sakshi_span_exit(); }
     return 0;

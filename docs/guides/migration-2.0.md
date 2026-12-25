@@ -24,7 +24,7 @@ doesn't call; only the ai client, which pulls the HTTP and TLS stack, is a separ
 ```toml
 [deps.ushma]
 git = "https://github.com/MacCracken/ushma.git"
-tag = "2.0.0"
+tag = "2.1.0"
 modules = ["dist/ushma.cyr"]      # or "dist/ushma-ai.cyr" for the daimon client
 ```
 
@@ -152,9 +152,9 @@ The correlations' fitted exponents (Dittus–Boelter's 0.8 and 0.4, Churchill–
   setter is `us_grid2d_set_node`. A JSON document whose rows aren't ny × nx is refused at decode, where 1.4.0 refuses
   it at the first solve (row 2).
 - **A network** keeps its lists and its solve scratch, and `us_network_solve(net, out, cap)` writes the temperatures
-  into your buffer (row 16). **One result changes:** a system whose numbers overflow f64 (a resistance below about
-  1e-305 K/W, or a temperature above about 1e305 K) is refused, where 1.4.0 returned NaN or ±∞ temperatures as a
-  success. Some of those were wrong where the true answer is finite.
+  into your buffer (row 16). **One result changes:** a system whose conductances, right-hand side or temperatures
+  overflow f64 (a resistance below about 1e-305 K/W, or a temperature above about 1e305 K) is refused, where 1.4.0
+  returned NaN or ±∞ temperatures as a success. Some of those were wrong where the true answer is finite.
 
 ### bridge
 No divergence. Every conversion keeps Rust's signature, f64s in and one f64 out, and its fallbacks.
@@ -184,11 +184,17 @@ every target. Where glibc misrounds them, a result can differ from 1.4.0's in it
 rows among 154,448. Everything else is 1.4.0's arithmetic in 1.4.0's order, bit for bit.
 
 **JSON** (ADR 0005). Every serde type writes and reads serde_json's documents, byte for byte, so Rust programs' JSON
-passes through unchanged. A decoder refuses what serde refuses. It also refuses four things serde reads:
-- a duplicate key in an unknown field;
-- nesting past 128 levels;
-- an integer ≥ 2⁶³;
-- an integer `-0`, which reads as +0, not −0.0.
+passes through unchanged. A decoder refuses what serde refuses. It also refuses these, which serde reads:
+- a 2D grid whose rows aren't ny × nx (row 2);
+- a count (a Rust `usize`) of 2⁶³ or more;
+- a field the type doesn't have that nests past 512 levels;
+- a lone surrogate escape (`"\ud800"`) in a field the type doesn't have;
+- a string or nested key that isn't valid UTF-8 in a field the type doesn't have. Only a document read from bytes
+  (`serde_json::from_slice`) can hold one.
+
+Before 2.1.0 it also refused a duplicate key in an unknown field, nesting past 128 levels and any integer outside i64,
+and it read the integer `-0` as +0 (as a count too, which serde refuses) and invalid UTF-8 in a field the type doesn't
+have.
 
 **Logging.** The functions Rust instrumented open DEBUG spans under Rust's span names, and a refusal reports its
 value in a DEBUG event (`us_conduction: … conductivity=-1`). With DEBUG off they cost a level test. The daimon key is

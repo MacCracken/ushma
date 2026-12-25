@@ -1,6 +1,6 @@
 # 0004 — Correct rounding is the accuracy target
 
-**Status**: Accepted
+**Status**: Accepted; amended 2026-12-24 (2.1.0): the primitives are ganita's
 **Date**: 2026-11-11
 
 ## Context
@@ -73,12 +73,27 @@ the libraries that copy it. From ushma 2.0.1:
   alike. glibc and IEEE 754-2019 §6.2 do the same, so the oracle's results are unchanged: no golden row changes, and
   every non-NaN result keeps its bits.
 
+## Amendment, 2026-12-24 (2.1.0): the primitives are ganita's
+
+ganita now has a correctly rounded tier, `ganita_f64_exp_cr`, `_expm1_cr`, `_ln_cr`, `_pow_cr`, `_atan_cr` and
+`_tanh_cr`, seeded from the same kimiya and ushma code this ADR vendored. ushma calls it, and `src/mathx.cyr`,
+`src/mathx_data.cyr`, `scripts/vendor_mathx.py` and `scripts/oracle/mathx_tables.py` are gone.
+- **The target is unchanged:** every class-C golden row is still compared at 0 ulp against the corrected oracle, and
+  every one passes.
+- **The check moved to ganita's functions.** `scripts/oracle/cr_verify.py` compares them with MPFR on 6.7·10⁶ arguments
+  and finds no mismatch.
+- **ushma holds its own evidence.** `tests/rounding.tcyr` replays 87 hard-to-round arguments (`tests/rounding_data.cyr`,
+  computed from MPFR by `scripts/oracle/rounding_cases.py`) and what a NaN argument gives, so a toolchain whose tier
+  lost a bit on one of them fails ushma's suite.
+- **`max`, `min`, the finite test, NaN and ε** are the stdlib's too (`f64_max`, `f64_min`, `f64_is_finite`, `F64_NAN`,
+  `F64_EPSILON`), which drop a NaN operand on either side, as Rust does, since cyrius 6.7.21.
+
 ## Consequences
 
 - **Positive** — results are the best a double can hold, and identical on x86_64 ELF, PE and
   aarch64.
-- **Negative** — ushma owns a third private copy of the correctly rounded primitives (after
-  impetus `crmath.cyr` and kimiya `mathx.cyr`), until upstream hosts them (plan §8).
+- **Negative** — until 2.1.0, ushma owned a third private copy of the correctly rounded primitives (after
+  impetus `crmath.cyr` and kimiya `mathx.cyr`). Since then the accuracy of a release is the pinned toolchain's.
 - **Neutral** — step 8 measures the stdlib alternatives against MPFR too, recording what this
   ADR buys.
 

@@ -4,7 +4,7 @@ Speed is measured, not gated (CLAUDE.md). Each module's benchmarks join this rec
 
 - **Rust:** criterion 0.8 on the frozen crate at tag `1.4.0` (`rust-old/bench-history.csv`, commit `2688099`, run
   2026-11-12T02:59Z): 63 benchmarks.
-- **Cyrius:** `cyrius bench tests/ushma.bcyr` on cyrius 6.7.18, x86_64 ELF. Each operation runs in a batch of 10⁶
+- **Cyrius:** `cyrius bench tests/ushma.bcyr` on cyrius 6.7.18, x86_64 ELF (2.0.x; 2.1.0 has its own section at the end). Each operation runs in a batch of 10⁶
   (10⁵ for the JSON ones) through an indirect call (`fncall1`), so every Cyrius number includes the harness floor
   (the `noop` row) that criterion's inlined loop doesn't have.
 - **Machine:** AMD Ryzen 7 5800H, Linux 7.2, both columns.
@@ -270,3 +270,117 @@ call (x86_64 ELF, a shared host):
 within ±6 %, rows that call no changed code included, so the module tables above are not re-recorded. The pow-heavy
 rows lean faster (`cycle/otto` 541 → 522 ns, `cycle/refrigeration` 2,816 → 2,729, `state/adiabatic_temperature`
 170 → 160).
+
+## 2.1.0
+
+ushma 2.1.0 on cyrius 6.7.24 against 2.0.1 on 6.7.18, the release each was made for. Between them ushma moved to the
+stdlib's correctly rounded functions, f64 printer and LU substitution, and the compiler gained six patch releases; the
+two effects are not separated here.
+
+**Method.** Both builds of `tests/ushma.bcyr` ran on one x86_64 host that was busy with other work (load about 60 on 16
+threads), so the harness's clock was replaced by the thread's CPU time. The two programs alternated five times, each row
+at an eighth of its usual iterations, and the lowest of the five is shown, in ns. A busy host's figures are higher than
+the tables above, which came from an idle one: compare the two columns with each other, not with Rust's.
+
+**Result.** All 93 rows are faster. The harness floor (`noop`) is in every number.
+- **Formulas** take 12 to 53 % less, about a third at the median.
+- **Writing JSON** takes 54 to 84 % less: a material's document went from 9.9 to 1.6 µs and a 20 × 20 heatmap's from 2.2
+  to 0.8 ms, with the stdlib's f64 printer in place of `src/fmtf.cyr`. **Reading** takes 39 to 56 % less.
+- **A span with DEBUG off** takes 11.8 ns instead of 26.2, 6.4 of them the floor: the pair is inlined now.
+
+| Benchmark | 2.0.1 | 2.1.0 | Change |
+|---|---|---|---|
+| noop | 6.7 | 6.4 | — |
+| material/diffusivity | 15.6 | 12.3 | −21 % |
+| material/volumetric_cp | 14.3 | 10.4 | −27 % |
+| material/to_json | 9,857 | 1,612 | −84 % |
+| material/from_json | 9,883 | 6,011 | −39 % |
+| span, DEBUG off | 26.2 | 11.8 | −55 % |
+| transfer/conduction | 48.9 | 25.4 | −48 % |
+| transfer/convection | 17.6 | 13.0 | −26 % |
+| transfer/radiation | 59.1 | 31.9 | −46 % |
+| transfer/resistance_series | 33.3 | 29.3 | −12 % |
+| transfer/resistance_parallel | 63.1 | 49.8 | −21 % |
+| transfer/heat_stored | 15.2 | 12.6 | −17 % |
+| transfer/diffusivity | 34.0 | 23.9 | −30 % |
+| transfer/biot_number | 32.9 | 20.0 | −39 % |
+| transfer/lumped_capacitance | 106 | 74.2 | −30 % |
+| transfer/reynolds | 25.1 | 16.0 | −36 % |
+| transfer/nusselt_db | 494 | 315 | −36 % |
+| transfer/fin_rect_heat | 305 | 199 | −35 % |
+| transfer/lmtd_counter | 191 | 122 | −36 % |
+| transfer/eff_counter | 135 | 91.4 | −32 % |
+| transfer/view_factor_disks | 75.1 | 46.1 | −39 % |
+| transfer/view_factor_perpendicular | 1,073 | 668 | −38 % |
+| state/ideal_gas_pressure | 47.8 | 25.9 | −46 % |
+| state/ideal_gas_volume | 35.3 | 21.4 | −39 % |
+| state/van_der_waals | 74.9 | 41.2 | −45 % |
+| state/isothermal_work | 145 | 98.7 | −32 % |
+| state/adiabatic_temperature | 271 | 172 | −37 % |
+| state/compressibility_factor | 50.2 | 26.8 | −47 % |
+| state/redlich_kwong | 345 | 194 | −44 % |
+| state/peng_robinson | 137 | 67.9 | −50 % |
+| entropy/carnot_efficiency | 44.6 | 21.6 | −52 % |
+| entropy/carnot_cop | 28.8 | 18.3 | −36 % |
+| entropy/helmholtz | 15.1 | 11.5 | −24 % |
+| entropy/gibbs | 15.7 | 11.6 | −26 % |
+| entropy/mixing | 429 | 281 | −34 % |
+| entropy/ideal_gas_ds | 271 | 176 | −35 % |
+| phase/clausius_clapeyron_slope | 32.3 | 19.4 | −40 % |
+| phase/clausius_clapeyron_pressure | 135 | 92.3 | −32 % |
+| phase/phase_lookup | 303 | 208 | −31 % |
+| phase/heat_of_fusion | 13.7 | 9.5 | −31 % |
+| phase/heat_of_vaporization | 13.1 | 10.3 | −21 % |
+| phase/heat_for_phase_change | 80.2 | 49.6 | −38 % |
+| steam/saturated_by_temp | 264 | 192 | −27 % |
+| steam/saturated_by_pressure | 291 | 211 | −27 % |
+| steam/quality_from_enthalpy | 43.7 | 28.9 | −34 % |
+| steam/wet_steam_properties | 35.3 | 26.5 | −25 % |
+| steam/saturation_pressure | 93.2 | 64.4 | −31 % |
+| steam/superheated_lookup | 299 | 164 | −45 % |
+| steam/superheated_between_tiers | 870 | 636 | −27 % |
+| steam/superheated_by_entropy | 2,083 | 1,470 | −29 % |
+| cycle/otto | 911 | 594 | −35 % |
+| cycle/diesel | 902 | 584 | −35 % |
+| cycle/brayton | 912 | 583 | −36 % |
+| cycle/rankine | 1,016 | 642 | −37 % |
+| cycle/refrigeration | 5,383 | 3,880 | −28 % |
+| cycle/ts_diagram, 200 points | 27,590 | 18,429 | −33 % |
+| cycle/pv_diagram, 200 points | 30,549 | 19,765 | −35 % |
+| cycle/compare, one entry | 39.2 | 28.0 | −29 % |
+| chem/reaction_enthalpy | 60.4 | 49.0 | −19 % |
+| chem/equilibrium_constant | 152 | 98.8 | −35 % |
+| chem/adiabatic_flame | 270 | 165 | −39 % |
+| stat/rms_speed | 48.5 | 28.0 | −42 % |
+| stat/einstein_cv | 122 | 83.8 | −31 % |
+| stat/debye_cv | 29,110 | 20,992 | −28 % |
+| stat/debye_cv_low_t | 52.4 | 30.6 | −42 % |
+| numerical/explicit_1d | 1,266 | 597 | −53 % |
+| numerical/crank_nicolson_1d | 3,982 | 2,526 | −37 % |
+| numerical/adaptive_1d_4substeps | 2,760 | 1,337 | −52 % |
+| numerical/gauss_seidel_2d_20x20 | 9,887,000 | 6,119,000 | −38 % |
+| numerical/thermal_network_5 | 1,734 | 1,393 | −20 % |
+| bridge/joule_heating_to_temperature_rate | 21.0 | 15.7 | −25 % |
+| bridge/em_absorption_to_heat_source | 24.4 | 14.7 | −40 % |
+| bridge/reaction_heat_rate | 21.0 | 14.3 | −32 % |
+| bridge/equilibrium_temperature | 151 | 102 | −32 % |
+| bridge/temperature_to_thermal_strain | 16.2 | 12.7 | −22 % |
+| bridge/thermal_gradient_to_stress | 19.2 | 13.5 | −30 % |
+| bridge/altitude_to_temperature | 26.7 | 18.1 | −32 % |
+| bridge/humidity_to_wet_bulb | 1,106 | 699 | −37 % |
+| bridge/velocity_to_convection_coefficient | 564 | 334 | −41 % |
+| bridge/tke_to_eddy_thermal_diffusivity | 23.2 | 15.6 | −33 % |
+| bridge/muscle_work_to_heat | 28.8 | 19.0 | −34 % |
+| bridge/basal_metabolic_rate | 244 | 159 | −35 % |
+| bridge/body_surface_area | 492 | 309 | −37 % |
+| bridge/skin_radiation_loss | 33.6 | 20.1 | −40 % |
+| bridge/muscle_activation_heat | 25.3 | 17.4 | −31 % |
+| bridge/evaporative_cooling | 21.4 | 13.8 | −36 % |
+| soorat/heatmap_20x20 | 6,182 | 4,359 | −29 % |
+| soorat/heat_flux_20x20 | 29,825 | 19,752 | −34 % |
+| soorat/profile_100 | 1,594 | 1,125 | −29 % |
+| soorat/cycle_diagram_otto_50 | 60,420 | 38,851 | −36 % |
+| soorat/network_graph_5 | 235 | 158 | −33 % |
+| soorat/heatmap_to_json_20x20 | 2,234,000 | 823,613 | −63 % |
+| ai/daimon_config_to_json | 1,718 | 790 | −54 % |
+| ai/daimon_config_from_json | 4,252 | 1,859 | −56 % |

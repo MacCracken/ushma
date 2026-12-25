@@ -32,18 +32,14 @@ fn cat(a, b): i64 {
     return out;
 }
 
-# x with d decimals, as a fresh C string. The stdlib's fmt_float_buf rounds the fraction; with d = 0 it still writes
-# a point and a digit, so the text is cut at the point.
+# x with d decimals (d at most 64), as a fresh C string: the double's exact value rounded, as Rust's `{:.d}` does.
 fn fixed(x: f64, d): i64 {
-    var buf = alloc(64);
-    var n = fmt_float_buf(x, buf, d);
-    if (d == 0) {
-        var k = 0;
-        while (k < n && load8(buf + k) != 46) { k = k + 1; }
-        n = k;
-    }
-    store8(buf + n, 0);
-    return buf;
+    var t[384];
+    var n = fmt_float_fixed_buf(x, &t, d);
+    var out = alloc(n + 1);
+    memcpy(out, &t, n);
+    store8(out + n, 0);
+    return out;
 }
 
 # x in Rust's lower exponent form with d decimals: the mantissa in [1, 10), `e`, the exponent with no sign for a
