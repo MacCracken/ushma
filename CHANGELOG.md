@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-31
+
+What it takes to melt and to boil the reference materials, and water as ice and as steam, for kiran, where things melt.
+Four functions beside what there is: no table, record, document or result of 2.1.0 changes.
+
+### Added
+- **material**: `us_material_latent_heat_fusion(i)` and `us_material_latent_heat_vaporization(i)`, J/kg, of a reference
+  material by its index: copper 207,000 and 4,730,000, aluminum 397,000 and 10,900,000, iron 247,000 and 6,260,000, each
+  the difference of the enthalpies that the NIST-JANAF tables print on both sides of the change, to three digits. Steel
+  has iron's, an approximation, and water the 334,000 and 2,260,000 of `US_SUBSTANCE_WATER_PHASE`. 0.0 where there is no
+  such point, for glass, which softens over a range, and for diamond, for which no value was read.
+- **material**: `us_material_ice(&m)` and `us_material_steam(&m)`, beside `US_MATERIAL_WATER`, which is the liquid at every
+  temperature: ice at 0 °C with 2.215 W/(m·K), 2,100 J/(kg·K) and 917 kg/m³, and steam at 100 °C and 1 atm with 0.02509,
+  2,080 and 0.5976 (Lienhard & Lienhard 2024, *A Heat Transfer Textbook*, 6th edition, Tables A.2 and A.6).
+
+  The heats are functions and not two more fields of `UsMaterial`, as was proposed: other libraries fill that record field by
+  field, fresh structs are not zeroed, and a new field would hold there whatever was in memory. Its JSON is serde_json's
+  document of six fields.
+
 ## [2.1.0] - 2026-12-24
 
 The toolchain moves from cyrius 6.7.18 to 6.7.24 and hisab from 3.4.1 to 3.6.0. ushma stops carrying code for what the

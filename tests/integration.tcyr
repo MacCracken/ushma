@@ -294,6 +294,17 @@ fn water_boiling_point_consistency() {
     assert(d < 0.01, "within 0.01 K");
 }
 
+# The heats of melting and boiling of the material water are those of the substance.
+fn water_heats_in_two_tables() {
+    test_group("water's heats, two tables");
+    var s: UsSubstance;
+    var ts, vs = us_substance_preset(US_SUBSTANCE_WATER_PHASE, &s);
+    var melts: f64 = us_material_latent_heat_fusion(US_MATERIAL_WATER);
+    var boils: f64 = us_material_latent_heat_vaporization(US_MATERIAL_WATER);
+    assert(melts == s.latent_heat_fusion, "of melting");
+    assert(boils == s.latent_heat_vaporization, "of boiling");
+}
+
 # Clausius–Clapeyron from water's boiling point predicts the steam table's 120 °C pressure within 5 %.
 # rust tests/integration.rs: clausius_clapeyron_vs_steam_table
 fn clausius_clapeyron_vs_steam_table() {
@@ -657,6 +668,7 @@ fn main() {
     carnot_engine_efficiency();
     entropy_increase_irreversible_heat_transfer();
     water_boiling_point_consistency();
+    water_heats_in_two_tables();
     clausius_clapeyron_vs_steam_table();
     quality_consistency_across_methods();
     phase_lookup_agrees_with_steam_table();

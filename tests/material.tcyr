@@ -89,6 +89,73 @@ fn test_presets() {
     assert_eq(us_material_name(US_MATERIAL_COUNT), 0, "no name past the last preset");
 }
 
+# 1 when `heat` (J/kg) is a table's `after` less its `before` (kJ/mol), over a molar mass (g/mol), to three digits.
+fn tabled(heat: f64, after: f64, before: f64, molar_mass: f64): i64 {
+    var h: f64 = (after - before) / molar_mass * 1000000.0;
+    return near(heat, h, 0.0025);
+}
+
+# The heats of melting and boiling, against the enthalpies that the NIST-JANAF tables print on both sides of a change.
+fn test_latent_heats() {
+    test_group("heats of melting and boiling");
+    var cu: f64 = us_material_latent_heat_fusion(US_MATERIAL_COPPER);
+    var al: f64 = us_material_latent_heat_fusion(US_MATERIAL_ALUMINUM);
+    var fe: f64 = us_material_latent_heat_fusion(US_MATERIAL_IRON);
+    assert_eq(tabled(cu, 42.798, 29.660, 63.546), 1, "copper melts with 13.138 kJ/mol (Cu-004)");
+    assert_eq(tabled(al, 28.693, 17.982, 26.982), 1, "aluminum with 10.711 (Al-004)");
+    assert_eq(tabled(fe, 72.452, 58.645, 55.845), 1, "iron with 13.807 (Fe-007)");
+    var cub: f64 = us_material_latent_heat_vaporization(US_MATERIAL_COPPER);
+    var alb: f64 = us_material_latent_heat_vaporization(US_MATERIAL_ALUMINUM);
+    var feb: f64 = us_material_latent_heat_vaporization(US_MATERIAL_IRON);
+    assert_eq(tabled(cub, 392.257, 91.580, 63.546), 1, "copper boils with 300.677 kJ/mol (Cu-005)");
+    assert_eq(tabled(alb, 381.667, 87.665, 26.982), 1, "aluminum with 294.002 (Al-005)");
+    assert_eq(tabled(feb, 482.989, 133.404, 55.845), 1, "iron with 349.585 (Fe-008)");
+    var m: UsMaterial;
+    var i = 0;
+    while (i < US_MATERIAL_COUNT) {
+        preset(i, &m);
+        var mp: f64 = m.melting_point;
+        var bp: f64 = m.boiling_point;
+        var melts: f64 = us_material_latent_heat_fusion(i);
+        var boils: f64 = us_material_latent_heat_vaporization(i);
+        if (i == US_MATERIAL_GLASS || i == US_MATERIAL_DIAMOND) {
+            assert(melts == 0.0 && boils == 0.0, "glass softens, and diamond's heats are not here");
+        } else {
+            assert((melts > 0.0) == (mp > 0.0), "a heat of melting for each melting point, and for no other");
+            assert((boils > 0.0) == (bp > 0.0), "and a heat of boiling for each boiling point");
+        }
+        i = i + 1;
+    }
+    var none: f64 = us_material_latent_heat_fusion(US_MATERIAL_COUNT);
+    var none2: f64 = us_material_latent_heat_vaporization(0 - 1);
+    assert(none == 0.0 && none2 == 0.0, "no material, no heat");
+}
+
+# Water as ice and as steam, beside the liquid.
+fn test_water_as() {
+    test_group("ice and steam");
+    var ice: UsMaterial;
+    var water: UsMaterial;
+    var steam: UsMaterial;
+    preset(US_MATERIAL_WATER, &water);
+    assert_eq(us_material_ice(&ice), 0, "ice");
+    assert_eq(us_material_steam(&steam), 0, "steam");
+    assert_streq(ice.name, "Ice", "its name");
+    assert_eq(steam.name_len, 5, "and the length of the other's");
+    var a: f64 = us_material_diffusivity(&ice);
+    assert_eq(near(a, 0.00000115, 0.005), 1, "ice: 1.15e-6 m^2/s, as Lienhard's table has it");
+    a = us_material_diffusivity(&steam);
+    assert_eq(near(a, 0.00002019, 0.0005), 1, "steam: 2.019e-5 m^2/s, the same");
+    var ci: f64 = ice.specific_heat;
+    var cw: f64 = water.specific_heat;
+    var ki: f64 = ice.conductivity;
+    var kw: f64 = water.conductivity;
+    assert(ci < 0.51 * cw && ki > 3.6 * kw, "ice takes half the heat, and conducts it better");
+    assert(ice.density < water.density, "ice floats");
+    assert(steam.density < 0.001 * water.density, "steam rises");
+    assert(ice.melting_point == water.melting_point && steam.boiling_point == water.boiling_point, "one substance");
+}
+
 # Reads `doc` (C string): 1 when it decodes, 0 when refused.
 fn reads(a, doc): i64 {
     var m: UsMaterial;
@@ -281,6 +348,8 @@ fn main() {
     alloc_init();
     test_rust_material();
     test_presets();
+    test_latent_heats();
+    test_water_as();
     test_json_edges();
     test_json_numbers();
     test_json_unknown_fields();

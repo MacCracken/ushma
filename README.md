@@ -23,7 +23,7 @@ Coming from the Rust crate? Read the [migration guide](docs/guides/migration-2.0
 # cyrius.cyml
 [deps.ushma]
 git = "https://github.com/MacCracken/ushma.git"
-tag = "2.1.0"
+tag = "2.1.1"
 modules = ["dist/ushma.cyr"]
 ```
 
@@ -62,7 +62,7 @@ A consumer includes exactly one bundle. Each Rust cargo feature maps onto one of
 | transfer | conduction, convection, radiation, resistances, fins, LMTD and ε-NTU exchangers, Re/Pr/Nu correlations, boundary layers, view factors |
 | state | ideal gas, Van der Waals, Redlich–Kwong, Peng–Robinson, virial, Pitzer correlation, Kay's rule, gas data |
 | entropy | entropy changes, Carnot efficiency and COP, Helmholtz and Gibbs energies, Clausius inequality, mixing |
-| material | 10 reference materials at ~300 K |
+| material | 10 reference materials at ~300 K, their heats of melting and boiling, ice and steam |
 | phase | phase diagrams for 8 substances, vapor and sublimation curves, latent heats, Clausius–Clapeyron |
 | steam | IAPWS-IF97 saturated and superheated tables, exact Region 4 saturation line, quality, isentropic lookup |
 | cycle | Otto, Diesel, Brayton, Rankine, refrigeration, heat pump, cycle comparison, T-s and P-v diagrams |

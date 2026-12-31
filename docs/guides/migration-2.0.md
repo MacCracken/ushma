@@ -24,7 +24,7 @@ doesn't call; only the ai client, which pulls the HTTP and TLS stack, is a separ
 ```toml
 [deps.ushma]
 git = "https://github.com/MacCracken/ushma.git"
-tag = "2.1.0"
+tag = "2.1.1"
 modules = ["dist/ushma.cyr"]      # or "dist/ushma-ai.cyr" for the daimon client
 ```
 

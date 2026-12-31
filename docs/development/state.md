@@ -5,7 +5,8 @@
 
 ## Version
 
-**2.1.0** (`VERSION`), prepared 2026-12-24 (the maintainer tags it): cyrius 6.7.24 and hisab 3.6.0. The correctly
+**2.1.1** (`VERSION`), prepared 2026-12-31 (the maintainer tags it): the heats of melting and boiling of the reference
+materials, and ice and steam, for kiran. **2.1.0** (2026-12-24): cyrius 6.7.24 and hisab 3.6.0. The correctly
 rounded functions, the serde_json f64 printer, the network's substitution and the JSON checks ushma carried itself are
 the stdlib's now, and the decoders read more of what serde_json reads (CHANGELOG `[2.1.0]`). **2.0.1** (2026-12-08)
 re-vendored the math code. **2.0.0**, the Cyrius port, was released 2026-11-12. The Rust crate's final release,
@@ -84,7 +85,7 @@ re-derived independently) and `probe_tables.py --all-targets` (1,052 compiled va
 | File | Assertions | Rust tests it ports |
 |---|---|---|
 | `tests/foundation.tcyr` | 142 | error.rs 18, validate.rs 2, logging.rs 1 |
-| `tests/material.tcyr` | 78 | material.rs 8 |
+| `tests/material.tcyr` | 124 | material.rs 8 |
 | `tests/transfer.tcyr` | 260 | transfer.rs 67 |
 | `tests/state.tcyr` | 181 | state.rs 47 |
 | `tests/entropy.tcyr` | 85 | entropy.rs 23 |
@@ -97,12 +98,12 @@ re-derived independently) and `probe_tables.py --all-targets` (1,052 compiled va
 | `tests/bridge.tcyr` | 60 | bridge.rs 31 |
 | `tests/soorat.tcyr` | 157 | integration/soorat.rs 13 |
 | `tests/ai.tcyr` | 71 | ai.rs 7 |
-| `tests/integration.tcyr` | 100 | integration.rs 30 (all) |
+| `tests/integration.tcyr` | 102 | integration.rs 30 (all) |
 | `tests/rounding.tcyr` | 126 | — (Cyrius-only, 2.1.0: ganita's six correctly rounded functions on 87 hard cases from MPFR, and every bit of what a NaN gives) |
 | `tests/parity.tcyr` | the corpus | — |
 
 `docs/development/rust-test-ledger.md`: 479 Rust tests, 479 ported.
-`cyrius coverage --exec`: 304 of 304 public functions executed. `cyrius fuzz --poison --bounds`: USHMA_LOG parsing and
+`cyrius coverage --exec`: 308 of 308 public functions executed. `cyrius fuzz --poison --bounds`: USHMA_LOG parsing and
 the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, five numerical, six soorat and two ai decoders (each network it accepts also solved), and daimon's answer to a registration, 50,000 seeded inputs.
 
 ## Toolchain
@@ -115,15 +116,15 @@ the material, GasData, SubstanceData, Phase, three steam, seven cycle, Species, 
 - **Rust reference**: `rust-old/`, 11,046 lines in total (`LINES_OF_SOURCE.txt`); ≈5,400 code
   lines in `src/`, 155 public functions, 449 unit + 30 integration tests, 63 benchmarks,
   5 examples. Frozen.
-- **Cyrius port** (`src/`, 10,081 lines; 12,739 at 2.0.1): error 97 lines, validate 172, logging 104, json 203,
-  material 149, transfer 600, state 553, entropy 179, phase 487, steam 741, cycle 1,339, chem 271, stat 277, numerical
+- **Cyrius port** (`src/`, 10,152 lines; 12,739 at 2.0.1): error 97 lines, validate 172, logging 104, json 203,
+  material 220, transfer 600, state 553, entropy 179, phase 487, steam 741, cycle 1,339, chem 271, stat 277, numerical
   1,816, bridge 246, soorat 943, ai 304 (`[lib.ai]` only), main 40; generated constants 47, constants_private 41, and the
-  table data (material 148, state 101, phase 202, chem 145, steam 876). Public: 304
+  table data (material 148, state 101, phase 202, chem 145, steam 876). Public: 308
   functions (`us_*`), the `US_*` constants, codes and enum members. Surface parity: error 19/19, logging 2/2, material
   16/16, transfer 34/34, state 36/36, entropy 9/9, phase 29/29, steam 19/19, cycle 44/44, chem 24/24, stat 16/16,
   numerical 36/36, bridge 16/16, soorat 23/23, ai 12/12.
 - **Sizes** (x86_64 ELF): `build/ushma` 41,472 B (2.0.1: 1,591,640 B; unreachable code is now removed from the file),
-  `dist/ushma.cyr` 9,818 lines, `dist/ushma-ai.cyr` 10,127.
+  `dist/ushma.cyr` 9,889 lines, `dist/ushma-ai.cyr` 10,198.
 
 ## Rust baseline (tag 1.4.0, 2026-11-11)
 
@@ -139,7 +140,7 @@ The oracle (`cargo test`, `--check`, clippy, `mpfr_ref.py`, `validate.py`, `prob
 `rounding_cases.py`), `cyrius build`, `distlib --all` and `--check`, `cyrius test`
 on ELF, `--bounds`, PE and aarch64, `bench`, `fuzz --poison --bounds`, `coverage --exec --min 80`, `fmt --check`,
 `lint`, `doc --check`, `vet`, `deps --locked`, `audit`, `surface_parity.py` and `rust_test_ledger.py --check` all pass
-(2.1.0: 2,390 assertions on each target).
+(2.1.1: 2,438 assertions on each target).
 
 **Known upstream diagnostic**, one: `warning: large static data (<N> bytes)` on the builds of five test files, the
 benchmarks and the fuzz harness (134,784–138,712 B in the five, x86_64 ELF). Such a build keeps the static data of every stdlib module it includes, and

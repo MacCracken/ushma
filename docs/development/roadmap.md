@@ -45,7 +45,7 @@ removing it takes more than a delete. It is a tooling change with no library cha
   doc. Each item gets a disposition: carried (and where), deliberately different (its ADR row), or gone (why). The
   ledgers are the starting point: surface parity on every item, all 479 tests, all 63 benchmarks, the 5 examples.
 - [ ] **The standards' rule.** `rust-old/` goes only once the Cyrius version has equal or better test coverage and
-  benchmarks. Coverage is met: every Rust test is ported, and all 304 public functions are executed. Every Rust
+  benchmarks. Coverage is met: every Rust test is ported, and all 308 public functions are executed. Every Rust
   benchmark has its Cyrius twin recorded, but none is as fast. Over the 63, 2.0.0 took 1.7× (`transfer/fin_rect_heat`)
   to 28× (`material/volumetric_cp`: 7 ns, 4 of them the harness floor, against Rust's 0.25) Rust's time, 6.8× at the median
   (`docs/benchmarks-rust-v-cyrius.md`). 2.1.0 is faster than 2.0.1 on every row, and has not been timed beside Rust.
